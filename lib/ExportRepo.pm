@@ -39,7 +39,8 @@ sub construct_file_list_of ($$$;%) {
     my $files = [];
     for my $file (@$all_files) {
       if (not defined $file->{path}) { # no copy available
-          unless ($file->{type} eq 'package') {
+          unless ($file->{type} eq 'package' or
+                  $file->{type} eq 'dataset') {
             $args{has_error}->();
             $logger->message ({
               type => 'no local copy available',

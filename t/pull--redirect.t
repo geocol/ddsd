@@ -71,7 +71,7 @@ Test {
       }
     } $current->c;
   });
-} n => 15, name => 'redirect followed';
+} n => 18, name => 'redirect followed';
 
 Test {
   my $current = shift;
@@ -141,7 +141,7 @@ Test {
       }
     } $current->c;
   });
-} n => 15, name => 'redirected to insecure, --insecure';
+} n => 18, name => 'redirected to insecure, --insecure';
 
 Test {
   my $current = shift;
@@ -207,7 +207,7 @@ Test {
       }
     } $current->c;
   });
-} n => 11, name => 'redirected to insecure, not allowed';
+} n => 13, name => 'redirected to insecure, not allowed';
 
 Test {
   my $current = shift;
@@ -277,7 +277,7 @@ Test {
       }
     } $current->c;
   });
-} n => 15, name => 'redirected to insecure, auto-upgraded';
+} n => 18, name => 'redirected to insecure, auto-upgraded';
 
 Test {
   my $current = shift;
@@ -350,7 +350,7 @@ Test {
       }
     } $current->c;
   });
-} n => 15, name => 'redirected to insecure to secure';
+} n => 18, name => 'redirected to insecure to secure';
 
 for my $loc (
   'error',
@@ -421,7 +421,7 @@ for my $loc (
       }
     } $current->c;
   });
-} n => 11, name => 'redirected to error', $loc;
+} n => 13, name => 'redirected to error', $loc;
 }
 
 Test {

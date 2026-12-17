@@ -83,7 +83,7 @@ Test {
       "https://1.hoge/api/action/package_show?id=$key" => {
         status => 404, text => "",
       },
-    });
+    }, app => 1);
   })->then (sub {
     return $current->run ('ls', app => 1, additional => ['foo', '--jsonl'], jsonl => 1);
   })->then (sub {
@@ -210,7 +210,7 @@ Test {
       "https://2.hoge/api/action/package_show?id=$key" => {
         status => 404, text => "",
       },
-    });
+    }, app => 1);
   })->then (sub {
     return $current->run ('ls', app => 1, additional => ['foo', '--jsonl'], jsonl => 1);
   })->then (sub {

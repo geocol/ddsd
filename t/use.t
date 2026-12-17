@@ -1597,7 +1597,7 @@ Test {
     test {
       is $r->{exit_code}, 0;
     } $current->c;
-    return $current->run ('use', additional => [$key, "file:$name.txt"]);
+    return $current->run ('use', additional => [$key, "file:path:$name.txt"]);
   })->then (sub {
     my $r = $_[0];
     test {

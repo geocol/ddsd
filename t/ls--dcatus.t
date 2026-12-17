@@ -126,7 +126,7 @@ Test {
     my $r = $_[0];
     test {
       # Should not crash; degraded result is acceptable.
-      is $r->{exit_code}, 12;
+      is $r->{exit_code}, 12, "Broken ls result";
       ok ref $r->{jsonl} eq 'ARRAY';
     } $current->c;
   });

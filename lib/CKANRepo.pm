@@ -153,7 +153,7 @@ sub fetch ($;%) {
     )->then (sub {
       my $all_files = shift;
       if (@$all_files) {
-        shift @$all_files;
+        shift @$all_files; # package
         $ret->{has_package} = 1;
       } else {
         return;
@@ -373,6 +373,7 @@ sub get_item_list ($;%) {
                          $args{with_snapshot_hash} or
                          $args{requires_legal};
 
+    my $pkg_fdef = $file_defs->{'meta:ckan.json'};
     if ($with_package) {
       my $file0 = {
         type => 'package',
@@ -398,10 +399,10 @@ sub get_item_list ($;%) {
           name => 'package.ckan.json',
         },
       };
-      if (defined $file_defs->{'meta:ckan.json'} and
-          defined $file_defs->{'meta:ckan.json'}->{name}) {
+      if (defined $pkg_fdef and
+          defined $pkg_fdef->{name}) {
         $file->{file}->{directory} = 'files';
-        $file->{file}->{name} = $file_defs->{'meta:ckan.json'}->{name};
+        $file->{file}->{name} = $pkg_fdef->{name};
       }
       push @$files, $file0, $file;
     } # $with_package
@@ -409,7 +410,7 @@ sub get_item_list ($;%) {
     my $item;
     my $item_key;
     if ($args{skip_other_files} and
-        not defined $file_defs->{'meta:ckan.json'} and
+        not defined $pkg_fdef and
         not $with_package) {
       $logger->info ({
         type => 'item ignored by skip_other_files',
@@ -419,7 +420,7 @@ sub get_item_list ($;%) {
     } else {
       ($item_key, $item) = $in->get_item
           (url_string => $self->{api_url},
-           file_def => $file_defs->{'meta:ckan.json'});
+           file_def => $pkg_fdef);
     }
     if (not defined $item) {
       $logger->message ({

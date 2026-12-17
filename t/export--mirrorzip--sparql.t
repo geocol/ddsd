@@ -16,7 +16,7 @@ Test {
           source => {
             type => 'files',
             files => {
-              "file:path:r:sparql" => {
+              "file:r:sparql" => {
                 url => "https://hoge/$key/sparqlep",
                 set_type => 'sparql',
               },

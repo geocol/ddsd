@@ -11,10 +11,20 @@ Test {
     hoge => {
       type => 'ckansite',
       url => "https://1.hoge/$key/",
+      skip_other_files => 1,
+      files => {
+        "file:index.html" => {},
+      },
     },
   }, {
     "https://1.hoge/$key/" => {
       text => "x",
+    },
+    "https://1.hoge/$key/about" => {
+      text => "about",
+    },
+    "https://1.hoge/$key/api/action/package_list" => {
+      json => {success => \1, result => []},
     },
   })->then (sub {
     return $current->run ('pull');
@@ -34,6 +44,12 @@ Test {
           "file:index.html" => {
             sha256 => "2d711642b726b04401627ca9fbac32f5c8530fb1903cc4db02258717921a4881",
           },
+          "file:about.html" => {
+            sha256 => "a4262e1c9bcbc1721eb3fe13558154460a2b2a2d307daa32532478526ce6ccb1",
+          },
+          "file:package_list.json" => {
+            sha256 => "e52212e10b5a726bc6f1aa1cc30740975479c4268f9aa4b8bf0f6ecf1a2adba2",
+          },
         },
       },
     }, {
@@ -43,9 +59,15 @@ Test {
       "https://1.hoge/$key/" => {
         text => "y",
       },
+      "https://1.hoge/$key/about" => {
+        text => "about2",
+      },
+      "https://1.hoge/$key/api/action/package_list" => {
+        json => {success => \1, result => []},
+      },
       $current->mirrors_url_prefix . 'hash-ckansite-1.hoge.jsonl' => {
         jsonl => [
-          ["087f9b6d3d5f759281d20ab9ffc13293b94d38e5c023b200b133c953031de88e",
+          ["7c36225a8992b6eee7df9dc17dd6331a7b98fa8f341aa69371c9d1292608640a",
            "https://1.hoge/$key/hash1.zip",
            $r->{json}->{sha256}, $r->{json}->{length}],
         ],
@@ -60,7 +82,7 @@ Test {
     return $current->check_files ([
       {path => "local/data/foo/index.json", json => sub {
          my $json = shift;
-         is 0+keys %{$json->{items}}, 1;
+         is 0+keys %{$json->{items}}, 3;
          is $json->{items}->{"file:index.html"}->{type}, 'file';
          is $json->{items}->{"file:index.html"}->{rev}->{sha256}, "2d711642b726b04401627ca9fbac32f5c8530fb1903cc4db02258717921a4881";
        }},
@@ -84,7 +106,7 @@ Test {
     return $current->check_files ([
       {path => "local/data/foo/index.json", json => sub {
          my $json = shift;
-         is 0+keys %{$json->{items}}, 1;
+         is 0+keys %{$json->{items}}, 3;
          is $json->{items}->{"file:index.html"}->{type}, 'file';
          is $json->{items}->{"file:index.html"}->{rev}->{sha256}, "2d711642b726b04401627ca9fbac32f5c8530fb1903cc4db02258717921a4881";
        }},

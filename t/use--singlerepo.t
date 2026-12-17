@@ -68,7 +68,7 @@ Test {
       {path => "local/data/$key/files/$key", text => "r1"},
     ]);
   });
-} n => 3, name => '--min then all with --skip-if-new';
+} n => 4, name => '--min then all with --skip-if-new';
 
 Run;
 

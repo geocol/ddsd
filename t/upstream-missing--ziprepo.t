@@ -64,7 +64,9 @@ Test {
     return $current->run ('export', additional => ['mirrorzip', $key, 'foo.zip']);
   })->then (sub {
     my $r = $_[0];
-    test { isnt $r->{exit_code}, 0 } $current->c;
+    test {
+      is $r->{exit_code}, 12;
+    } $current->c;
     return $current->check_files ([
       {path => 'foo.zip', is_none => 1},
     ]);
@@ -80,7 +82,7 @@ Test {
   })->then (sub {
     my ($repo_root, $r) = @{$_[0]};
     test {
-      is $r->{exit_code}, 0;
+      is $r->{exit_code}, 12;
       ok $repo_root->is_dir;
     } $current->c;
   });
