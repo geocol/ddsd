@@ -467,7 +467,7 @@ Test {
       {path => 'local/data/foo/files/abc', text => "abc"},
     ]);
   });
-} n => 6, name => ['dup file name in packages and in source'];
+} n => 7, name => ['dup file name in packages and in source'];
 
 Test {
   my $current = shift;
@@ -478,7 +478,7 @@ Test {
         type => 'ckan',
         url => 'https://hoge/dataset/package-name-' . $key,
         files => {
-          package => {name => "hoge.txt"},
+          'meta:ckan.json' => {name => "hoge.txt"},
         },
       },
     },
