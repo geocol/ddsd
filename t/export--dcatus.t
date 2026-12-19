@@ -8,8 +8,8 @@ Test {
   my $current = shift;
   my $key = '5b39df6ec10146909b72240e9bf300b0';
   my $ds_id = "https://www.arcgis.com/home/item.html?id=$key";
-  my $feed_url = "https://hoge/api/feed/dcat-us/1.1.json";
-  my $dist_url = "https://hoge/data/file1.csv.zip";
+  my $feed_url = "https://hoge/api/feed/dcat-us/1.1.json?missing=$key";
+  my $dist_url = "https://hoge/data/file1-$key.csv.zip";
   return $current->prepare (
     undef,
     {

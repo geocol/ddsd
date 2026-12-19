@@ -51,6 +51,10 @@ sub lock_index ($) {
       ($self->set->app, $self->storage, allow_missing => 1, lock => 1);
 } # lock_index
 
+sub has_index ($) {
+  return $_[0]->storage->child_path ('index.json')->is_file;
+} # has_index
+
 ## ------ Fetch ------
 
 sub __find_mirror ($$) {

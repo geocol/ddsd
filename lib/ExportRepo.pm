@@ -41,11 +41,20 @@ sub construct_file_list_of ($$$;%) {
       if (not defined $file->{path}) { # no copy available
           unless ($file->{type} eq 'package' or
                   $file->{type} eq 'dataset') {
-            $args{has_error}->();
-            $logger->message ({
-              type => 'no local copy available',
-              key => $file->{key},
-            });
+            my $index_exists = $from_repo->has_index;
+            if ($index_exists) {
+              $args{has_error}->();
+              $logger->message ({
+                type => 'no local copy available',
+                key => $file->{key},
+              });
+            } else {
+              ($args{fatal_error} // $args{has_error})->();
+              $logger->message ({
+                type => 'upstream not available',
+                key => $file->{key},
+              });
+            }
           }
           next;
       }

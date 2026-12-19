@@ -328,6 +328,79 @@ Test {
   });
 } n => 20, name => 'non-ascii data repo name';
 
+Test {
+  my $current = shift;
+  my $key = "export_missing_" . rand;
+  return $current->prepare ({
+    hoge => {
+      type => 'ckan',
+      url => "https://hoge/dataset/$key",
+    },
+  }, {
+    "https://hoge/dataset/$key" => { text => "x" },
+    "https://hoge/dataset/activity/$key" => { text => "y" },
+    "https://hoge/api/action/package_show?id=$key" => {
+      text => qq{ {"success": true, "result": {"resources": [{"url": "https://hoge/$key/abc.txt"}]}} },
+    },
+    "https://hoge/$key/abc.txt" => { status => 404, text => "not found" },
+  })->then (sub {
+    return $current->run ('pull');
+  })->then (sub {
+    my $r = $_[0];
+    test {
+      isnt $r->{exit_code}, 0;
+    } $current->c;
+    my $found;
+    my $root = $current->app_path(0)->child('local/ddsd/repo/ckan');
+    $root->visit(sub { $found = 1 if $_->basename eq 'index.json' }, {recurse => 1}) if $root->is_dir;
+    test { ok $found, 'index.json exists after fetch failure' } $current->c;
+    return $current->run ('export', additional => ['mirrorzip', 'hoge', 'foo.zip']);
+  })->then (sub {
+    my $r = $_[0];
+    test {
+      is $r->{exit_code}, 12;
+    } $current->c;
+    return $current->check_files ([
+      {path => 'foo.zip', is_none => 1},
+    ]);
+  });
+} n => 4, name => 'export fails when local copy is unavailable';
+
+Test {
+  my $current = shift;
+  my $key = "export_missing_upstream_" . rand;
+  return $current->prepare ({
+    hoge => {
+      type => 'ckan',
+      url => "https://hoge/dataset/$key",
+    },
+  }, {
+    "https://hoge/dataset/$key" => { text => "x" },
+    "https://hoge/dataset/activity/$key" => { text => "y" },
+    "https://hoge/api/action/package_show?id=$key" => {
+      text => qq{ {"success": true, "result": {"resources": [{"url": "https://hoge/$key/abc.txt"}]}} },
+    },
+    "https://hoge/$key/abc.txt" => { text => "abc" },
+  })->then (sub {
+    return $current->run ('pull');
+  })->then (sub {
+    my $repo_root = $current->app_path (0)->child ('local/ddsd/repo/ckan');
+    if ($repo_root->is_dir) {
+      system ('chmod', '-R', 'u+w', $repo_root->stringify);
+      $repo_root->remove_tree;
+    }
+    return $current->run ('export', additional => ['mirrorzip', 'hoge', 'foo.zip']);
+  })->then (sub {
+    my $r = $_[0];
+    test {
+      is $r->{exit_code}, 1;
+    } $current->c;
+    return $current->check_files ([
+      {path => 'foo.zip', is_none => 1},
+    ]);
+  });
+} n => 2, name => 'export fails when upstream is unavailable';
+
 Run;
 
 =head1 LICENSE

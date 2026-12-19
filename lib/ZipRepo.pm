@@ -52,7 +52,11 @@ sub _use_mirror ($$$) {
     return $self->SUPER::_use_mirror ($key, $def);
   });
 } # _use_mirror
-sub is_nested ($) { 1 } 
+sub is_nested ($) { 1 }
+
+sub has_index ($) {
+  return $_[0]->{upstream_repo}->has_index;
+} # has_index 
 
 sub read_index ($) {
   my $self = $_[0];

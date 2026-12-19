@@ -56,6 +56,9 @@ sub run_mirror_zip ($$$$) {
         has_error => sub {
           $self->has_error (1);
         },
+        fatal_error => sub {
+          $self->fatal_error (1);
+        },
         skip_other_files => $def->{skip_other_files},
         data_area_key => $data_repo_name,
       )->then (sub {
@@ -63,7 +66,7 @@ sub run_mirror_zip ($$$$) {
         return $da_repo->prepare_files ($repo, $files, data_area_key => $data_repo_name);
       })->then (sub {
         my $map = $_[0];
-        if ($self->has_error) {
+        if ($self->has_error or $self->fatal_error) {
           $logger->info ({ type => 'export failed' });
           return;
         }
@@ -81,7 +84,7 @@ sub run_mirror_zip ($$$$) {
     });
   })->then (sub {
     my $result = $_[0];
-    $outer->item ($result) if defined $result and not $self->has_error;
+    $outer->item ($result) if defined $result and not $self->has_error and not $self->fatal_error;
   })->finally (sub {
     return $outer->close;
   });

@@ -9,6 +9,7 @@ sub new_from_app ($$) {
 
 sub app ($) { $_[0]->{app} }
 sub has_error ($;$) { if (@_ > 1) { $_[0]->{has_error} = $_[1] } $_[0]->{has_error} }
+sub fatal_error ($;$) { if (@_ > 1) { $_[0]->{fatal_error} = $_[1] } $_[0]->{fatal_error} }
 
 sub _pull_ddsd_data ($;%) {
   my ($self, %args) = @_;

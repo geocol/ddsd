@@ -60,6 +60,10 @@ sub _use_mirror ($$$) {
 } # _use_mirror
 sub is_nested ($) { 1 }
 
+sub has_index ($) {
+  return $_[0]->{upstream_repo}->has_index;
+} # has_index
+
 sub feed_url ($) {
   my $self = $_[0];
   return $self->{upstream_args}->{url}; # or undef

@@ -43,6 +43,10 @@ sub new_from_upstream ($$$;%) {
 sub type ($) { "filtered" }
 sub is_nested ($) { 1 }
 
+sub has_index ($) {
+  return $_[0]->{upstream_repo}->has_index;
+} # has_index
+
 sub _upstream_mirror_def ($) {
   my $self = $_[0];
   return {

@@ -286,7 +286,11 @@ sub main ($$$$$$$) {
        require ExportCommand;
        my $cmd = ExportCommand->new_from_app ($self);
        return $cmd->run ($args->[0], $data_repo_name, $out_file_name, $out)->then (sub {
-         $exit = 1 if $cmd->has_error;
+         if ($cmd->fatal_error) {
+           $exit = 1;
+         } elsif ($cmd->has_error) {
+           $exit = 12;
+         }
        });
      } elsif ($sub eq 'help') {
        if (not defined $opts->{help_command} and @$args) {
