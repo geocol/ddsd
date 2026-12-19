@@ -30,15 +30,6 @@ sub new ($$$$) {
   $self->{_temp} = File::Temp->newdir (CLEANUP => ! $ENV{TEST_NO_CLEANUP});
   $self->{temp_path} = path ($self->{_temp}->dirname)->absolute;
   $self->{show_log} //= $ENV{TEST_DEBUG};
-
-  if ($SharedDdsdDataReady and not $self->{no_shared_ddsd_data}) {
-    my $dest = $self->app_path (0)->child ('local/ddsd/data');
-    $dest->parent->mkpath;
-    system ('cp', '-a', $SharedDdsdDataPath->stringify,
-            $dest->stringify) == 0
-        or die "Cannot copy shared ddsd data";
-    $self->{shared_ddsd_data_seeded} = 1;
-  }
   
   return $self;
 } # new
@@ -84,20 +75,28 @@ sub run ($$;%) {
     $cmd->stdout (\$stdout);
   }
   my $stderr;
-  if ($args{stderr}) {
-    $cmd->stderr (\$stderr);
-  }
+  $cmd->stderr (\$stderr);
   for my $key (keys %{$self->{client_envs}}) {
     $cmd->envs->{$key} = $self->{client_envs}->{$key};
   }
-  if ($self->{shared_ddsd_data_seeded} and
+  if ($SharedDdsdDataReady and $SharedDdsdDataReady eq '1' and
       not $self->{no_shared_ddsd_data}) {
+    $cmd->envs->{DDSD_DATA_PATH} = $SharedDdsdDataPath->stringify;
     $cmd->envs->{TEST_SKIP_DDSD_DATA_UPDATE} = 1;
   }
   return $cmd->run->then (sub {
     return $cmd->wait;
   })->then (sub {
     my $result = $_[0];
+    if (not $args{stderr} and defined $stderr and length $stderr) {
+      print STDERR $stderr;
+    }
+    if (defined $stderr and
+        $stderr =~ /(?:is not discarded before global destruction|is not unlocked|memory leak detected)/) {
+      my @lines = grep { /(?:not discarded|not unlocked|memory leak)/ }
+          split /\x0A/, $stderr;
+      die "ddsd process left objects unreleased: @lines";
+    }
     if (not $SharedDdsdDataReady and defined $SharedDdsdDataPath and
         not $self->{no_shared_ddsd_data} and
         $result->exit_code == 0) {
@@ -112,6 +111,9 @@ sub run ($$;%) {
           if (not rename $tmp_path->stringify, $SharedDdsdDataPath->stringify) {
             $tmp_path->remove_tree;
           }
+          ## The data is shared by tests and should not be modified.
+          system ('chmod', '-R', 'a-w',
+                  $SharedDdsdDataPath->stringify);
           $SharedDdsdDataReady = 1;
         } else {
           $SharedDdsdDataReady = undef;

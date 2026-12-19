@@ -32,7 +32,7 @@ for my $name (
         {path => 'local', is_none => 1},
       ]);
     });
-  } n => 4, name => ['ls name not found', $name], no_shared_ddsd_data => 1;
+  } n => 4, name => ['ls name not found', $name];
 }
 
 Test {
@@ -51,7 +51,7 @@ Test {
       {path => 'local', is_none => 1},
     ]);
   });
-} n => 4, name => 'ls name not found', no_shared_ddsd_data => 1;
+} n => 4, name => 'ls name not found';
 
 Test {
   my $current = shift;

@@ -51,7 +51,9 @@ sub data_area ($) {
 sub ddsd_data_area ($) {
   my $self = $_[0];
   return $self->{ddsd_data_area} //= do {
-    my $data_path = $self->{root_path}->child ('local/ddsd/data');
+    my $data_path = defined $ENV{DDSD_DATA_PATH}
+        ? path ($ENV{DDSD_DATA_PATH})
+        : $self->{root_path}->child ('local/ddsd/data');
     DataArea->new_from_app_and_path ($self, $data_path);
   };
 } # ddsd_data_area

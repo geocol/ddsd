@@ -177,7 +177,7 @@ sub Run () {
   $CurrentOptions->{ca_cert_path} = $v->{data}->{ca_cert_path};
 
   ## Share ddsd data across tests to save the per-test setup cost.
-  my $template_path = $RootPath->child ('local/ddsd-test/ddsd-data');
+  my $template_path = $RootPath->child ('local/ddsd-test/ddsd-data')->absolute;
   $Tests::Current::SharedDdsdDataPath = $template_path;
   $Tests::Current::SharedDdsdDataReady = $template_path->is_dir ? 1 : undef;
 
@@ -185,6 +185,8 @@ sub Run () {
 
   $ac->abort;
   $v->{done}->to_cv->recv;
+  undef $v;
+  undef $ac;
 } # Run
 
 1;
