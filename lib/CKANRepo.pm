@@ -129,6 +129,11 @@ sub fetch ($;%) {
       if ($r->{is_new}) {
         $ret->{timestamp} = $r->{is_new};
         $ret->{_skip} = 1;
+        if ($r->{is_new_broken}) {
+          $args{has_error}->();
+          $ret->{broken} = 1;
+          return;
+        }
         return;
       } else {
         #
@@ -293,6 +298,11 @@ sub fetch ($;%) {
           if ($r->{error}) {
             $he->();
             $as->count (['fetch_failure']);
+          } elsif ($r->{not_modified} and $r->{is_new} and
+                   $r->{is_new_broken}) {
+            $he->();
+            $ret->{broken} = 1;
+            $as->count (['fetch_failure']);
           }
         });
       } $files;
@@ -428,7 +438,7 @@ sub get_item_list ($;%) {
         url => $self->{api_url},
         key => 'meta:ckan.json',
       });
-      $args{has_error}->();
+      $args{has_error}->('no_local_copy');
     }
 
     my $package_insecure = 0;

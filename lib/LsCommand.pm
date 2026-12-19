@@ -138,7 +138,12 @@ sub run ($$;%) {
           with_props => 1,
           with_snapshot_hash => 1,
           with_skipped => 1, # XXX only locally-skipped
-          has_error => sub { $self->has_error (1) },
+          has_error => sub {
+            my ($reason) = @_;
+            ## Missing local copy is not a failure of the listing.
+            return if defined $reason and $reason eq 'no_local_copy';
+            $self->has_error (1);
+          },
           data_area_key => $args{data_repo_name},
         );
       })->then (sub {

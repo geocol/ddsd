@@ -339,6 +339,11 @@ sub fetch ($;%) {
           if ($r->{error}) {
             $he->() if $he;
             $as->count (['fetch_failure']);
+          } elsif ($r->{not_modified} and $r->{is_new} and
+                   $r->{is_new_broken}) {
+            $he->() if $he;
+            $ret->{broken} = 1;
+            $as->count (['fetch_failure']);
           }
         });
       } $files;

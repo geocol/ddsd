@@ -91,7 +91,7 @@ sub __find_mirror ($$) {
         }
       }
     }
-    return undef;
+    return [undef, undef, 'not_found'];
   }, sub {
     return undef;
   });
@@ -106,12 +106,13 @@ sub _find_mirror ($$$) {
     return undef if $def->{no_mirror};
     return $self->__find_mirror ($def);
   })->then (sub {
-    my ($mirror_url, $mirror_sha256) = @{$_[0] // []};
+    my ($mirror_url, $mirror_sha256, $lookup_status) = @{$_[0] // []};
     my $found_by_lookup = defined $mirror_url;
-    return Promise->resolve ([$mirror_url, $mirror_sha256, $found_by_lookup])->then (sub {
-      my ($mirror_url, $mirror_sha256, $found_by_lookup) = @{$_[0]};
+    return Promise->resolve ([$mirror_url, $mirror_sha256, $found_by_lookup, $lookup_status])->then (sub {
+      my ($mirror_url, $mirror_sha256, $found_by_lookup, $lookup_status) = @{$_[0]};
       return [$mirror_url, $mirror_sha256, $found_by_lookup]
-          if $found_by_lookup or not defined $def->{url};
+          if $found_by_lookup or not defined $def->{url} or
+             ($lookup_status // '') eq 'not_found';
       # Fallback to existing state.
       require PackageStateListFile;
       return PackageStateListFile->open_by_app ($self->set->app, allow_missing => 1)->then (sub {
@@ -455,15 +456,22 @@ sub _fetch_file ($$$%) {
         key => $item_key,
       }, $item, $item_key];
     }
-    if ($args{skip_if_new} and defined $item and
-        defined $item->{files}->{log}) {
-      #die if $in is not defined
-      return $in->get_timestamp_of ($item->{files}->{log})->then (sub {
+    if ($args{skip_if_new} and defined $item) {
+      my $time_p;
+      my $has_log = defined $item->{files}->{log};
+      if ($has_log) {
+        $time_p = $in->get_timestamp_of ($item->{files}->{log});
+      } elsif (defined $item->{rev} and defined $item->{rev}->{timestamp}) {
+        $time_p = Promise->resolve ($item->{rev}->{timestamp});
+      } else {
+        $time_p = Promise->resolve (undef);
+      }
+      return $time_p->then (sub {
         my $time = $_[0];
-        if ($self->set->app->is_new ($time)) {
+        if (defined $time and $self->set->app->is_new ($time)) {
           $logger->info ({
             type => 'file is new enough',
-            key => $item->{files}->{log},
+            key => ($item->{files}->{log} // 'rev.timestamp'),
             value => $time,
           });
           my $r = {
@@ -471,7 +479,7 @@ sub _fetch_file ($$$%) {
             insecure => (defined $item->{rev} ? $item->{rev}->{insecure} : undef),
             key => $item_key,
           };
-          if ($args{check_is_new_insecure}) {
+          if ($args{check_is_new_insecure} and $has_log) {
             my $legal = [];
             return Promised::File->new_from_path ($self->storage->{path}->child ($item->{files}->{log}))->read_byte_string->then (sub {
               # XXX jsonl parsing
@@ -486,6 +494,11 @@ sub _fetch_file ($$$%) {
               }
               return [$r, $item, $item_key];
             });
+          } elsif (defined $item->{rev} and
+                   ($item->{rev}->{http_error} or
+                    defined $item->{rev}->{extract_error})) {
+            $r->{is_new_broken} = 1;
+            return [$r, $item, $item_key];
           } else {
             return [$r, $item, $item_key];
           }
@@ -2073,6 +2086,22 @@ sub construct_file_list ($$;%) {
             }
           }
 
+          unless ($not_dup) {
+            if ($args{init_by_default} and defined $args{init_key} and
+                $args{init_key} ne $file->{key}) {
+              my $ik = $args{init_key};
+              my $same = 0;
+              for my $f2 (@$files) {
+                if (($f2->{key} // '') eq $ik and
+                    defined $f2->{snapshot}->{file_name} and
+                    FileNames::normalize_for_duplicate_check ($f2->{snapshot}->{file_name}) eq $name_f) {
+                  $same = 1;
+                  last;
+                }
+              }
+              $not_dup = 1 if $same;
+            }
+          }
           unless ($not_dup) {
             $args{has_error}->();
             $logger->message ({

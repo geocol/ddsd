@@ -220,7 +220,11 @@ sub fetch ($;%) {
                 $ret->{broken} = 1;
                 $as->count (['fetch_failure']);
               } elsif ($r->{not_modified}) {
-                #
+                if ($r->{is_new} and $r->{is_new_broken}) {
+                  $args{has_error}->();
+                  $ret->{broken} = 1;
+                  $as->count (['fetch_failure']);
+                }
               } else {
                 $ret->{has_modified} = 1;
               }
@@ -295,7 +299,7 @@ sub get_item_list ($;%) {
         type => 'no local copy available',
         url => $self->{url}->stringify,
       });
-      $args{has_error}->();
+      $args{has_error}->('no_local_copy');
       return $files;
     }
 

@@ -86,58 +86,66 @@ sub _open_by_app_and_path ($$$;%) {
     }
   }, sub { # no container directory or permission error
     my $e = $_[0];
+    my $errno = UNIVERSAL::can ($e, 'errno') ? $e->errno : undef;
+    $errno = 0+$errno if defined $errno;
+    my $enoent = (defined $errno and $errno == 2);
+    $enoent ||= ('' . $e) =~ /No such file or directory/;
+    my $enotdir = (defined $errno and $errno == 20);
+    $enotdir ||= ('' . $e) =~ /Not a directory/;
     if ($args{allow_missing}) {
-      my $errno = UNIVERSAL::can ($e, 'errno') ? $e->errno : undef;
-      $errno = 0+$errno if defined $errno;
-      my $enoent = (defined $errno and $errno == 2);
-      $enoent ||= ('' . $e) =~ /No such file or directory/;
-      my $enotdir = (defined $errno and $errno == 20);
-      $enotdir ||= ('' . $e) =~ /Not a directory/;
-      if ($enoent or not $enotdir) {
+      my $eperm = (defined $errno and ($errno == 13 or $errno == 30));
+      $eperm ||= ('' . $e) =~ /Permission denied|Read-only file system/;
+      if ($enoent or (not $enotdir and
+                      not ($args{error_on_permission_error} and $eperm))) {
         return $args{init_empty}->($self, format => $args{format});
       }
-      # ENOTDIR: broken path component, fall through to throw
+      # ENOTDIR or denied permission: fall through to throw
     }
-    my $parent_path = $path->parent;
-    my $parent_file = Promised::File->new_from_path ($parent_path);
-    return $parent_file->is_directory->then (sub {
-      if ($_[0]) {
-        ## e.g. |config/dsdd| is a directory but
-        ## |config/dsdd/packages.json| is unreadable.
-        $logger->throw ({
-          type => 'failed to open file', format => $args{format},
-          path => $path->absolute,
-          error_message => '' . $e,
-          _ => 3,
-        });
-      } else {
-        my $gparent_path = $parent_path->parent;
-        my $gparent_file = Promised::File->new_from_path ($gparent_path);
-        return $gparent_file->is_directory->then (sub {
-          if ($_[0]) {
-            ## e.g. |config| is a directory but |config/dsdd| is unreadable.
-            $logger->throw ({
-              type => 'failed to open file', format => $args{format},
-              path => $path->absolute,
-              error_message => '' . $e,
-              _ => 4,
-              __ => $gparent_path->absolute,
-            });
-          } else {
-            if ($args{allow_missing}) {
-              return $args{init_empty}->($self, format => $args{format});
-            } else {
-              return $logger->throw ({
+
+    my $throw = sub {
+      my $parent_path = $path->parent;
+      my $parent_file = Promised::File->new_from_path ($parent_path);
+      return $parent_file->is_directory->then (sub {
+        if ($_[0]) {
+          ## e.g. |config/dsdd| is a directory but
+          ## |config/dsdd/packages.json| is unreadable.
+          $logger->throw ({
+            type => 'failed to open file', format => $args{format},
+            path => $path->absolute,
+            error_message => '' . $e,
+            _ => 3,
+          });
+        } else {
+          my $gparent_path = $parent_path->parent;
+          my $gparent_file = Promised::File->new_from_path ($gparent_path);
+          return $gparent_file->is_directory->then (sub {
+            if ($_[0]) {
+              ## e.g. |config| is a directory but |config/dsdd| is unreadable.
+              $logger->throw ({
                 type => 'failed to open file', format => $args{format},
                 path => $path->absolute,
                 error_message => '' . $e,
-                _ => 5,
+                _ => 4,
+                __ => $gparent_path->absolute,
               });
+            } else {
+              if ($args{allow_missing}) {
+                return $args{init_empty}->($self, format => $args{format});
+              } else {
+                return $logger->throw ({
+                  type => 'failed to open file', format => $args{format},
+                  path => $path->absolute,
+                  error_message => '' . $e,
+                  _ => 5,
+                });
+              }
             }
-          }
-        });
-      }
-    });
+          });
+        }
+      });
+    };
+
+    return $throw->();
   })->then (sub {
     return $self;
   });

@@ -97,10 +97,10 @@ for my $pi (
         is $r->{exit_code}, 12;
       } $current->c;
       return $current->check_files ([
-        {path => 'local/data/foo/index.json', is_none => 1},
+        {path => 'local/data/foo/index.json', json => sub { is_deeply $_[0], {type => 'datasnapshot', items => {}} }},
       ]);
     });
-  } n => 2, name => ['bad package location 3', %$pi];
+  } n => 3, name => ['bad package location 3', %$pi];
   
   Test {
     my $current = shift;
@@ -118,10 +118,10 @@ for my $pi (
         is $r->{exit_code}, 12;
       } $current->c;
       return $current->check_files ([
-        {path => 'local/data/foo/index.json', is_none => 1},
+        {path => 'local/data/foo/index.json', json => sub { is_deeply $_[0], {type => 'datasnapshot', items => {}} }},
       ]);
     });
-  } n => 2, name => ['bad package location 4', %$pi];
+  } n => 3, name => ['bad package location 4', %$pi];
 } # $pi
 
 for my $pack (
@@ -152,10 +152,10 @@ for my $pack (
         is $r->{exit_code}, 12;
       } $current->c;
       return $current->check_files ([
-        {path => 'local/data/foo/index.json', is_none => 1},
+        {path => 'local/data/foo/index.json', json => sub { is_deeply $_[0], {type => 'datasnapshot', items => {}} }},
       ]);
     });
-  } n => 2, name => 'broken packages 1';
+  } n => 3, name => 'broken packages 1';
 
   Test {
     my $current = shift;
@@ -174,10 +174,10 @@ for my $pack (
         is $r->{exit_code}, 12;
       } $current->c;
       return $current->check_files ([
-        {path => 'local/data/foo/index.json', is_none => 1},
+        {path => 'local/data/foo/index.json', json => sub { is_deeply $_[0], {type => 'datasnapshot', items => {}} }},
       ]);
     });
-  } n => 2, name => 'broken packages 2';
+  } n => 3, name => 'broken packages 2';
 } # $pack
 
 for my $pack (
@@ -662,10 +662,10 @@ Test {
       is $r->{exit_code}, 12;
     } $current->c;
     return $current->check_files ([
-      {path => 'local/data/foo/index.json', is_none => 1},
+      {path => 'local/data/foo/index.json', json => sub { is_deeply $_[0], {type => 'datasnapshot', items => {}} }},
     ]);
   });
-} n => 2, name => 'HTTPS, no root CA cert, not --insecure';
+} n => 3, name => 'HTTPS, no root CA cert, not --insecure';
 
 Test {
   my $current = shift;

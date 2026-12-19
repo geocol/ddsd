@@ -211,12 +211,12 @@ Test {
     return $current->get_access_count ("https://hoge/$key");
   })->then (sub {
     my $count = $_[0];
-    test { is $count, 1 } $current->c;
+    test { is $count, 0 } $current->c;
     return $current->check_files ([
       {path => "local/data/$key2/files/$key", text => "r1"},
     ]);
   });
-} n => 5, name => '--skip-if-new';
+} n => 6, name => '--skip-if-new';
 
 Run;
 

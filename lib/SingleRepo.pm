@@ -34,7 +34,7 @@ sub fetch ($;%) {
   my $logger = $args{logger} // $self->set->app->logger;
   my $file_defs = $args{file_defs} || {};
   my $package_item_key;
-  my $ret = {has_package => 1};
+  my $ret = {};
   return $self->_fetch_file (
     $self->{url}, $file_defs->{file},
     %args,
@@ -51,7 +51,9 @@ sub fetch ($;%) {
       $args{has_error}->();
       $logger->count (['fetch_failure']);
       return;
-    } elsif ($r->{not_modified}) {
+    }
+    $ret->{has_package} = 1;
+    if ($r->{not_modified}) {
       if ($r->{is_new}) {
         $ret->{timestamp} = $r->{is_new};
         $ret->{insecure} = 1 if $r->{is_new_insecure};

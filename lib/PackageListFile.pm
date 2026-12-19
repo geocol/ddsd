@@ -62,6 +62,7 @@ sub open_by_app ($$;%) {
   return $class->_open_by_app_and_path
       ($app, $list_path,
        allow_missing => $args{allow_missing}, lock => $args{lock},
+       error_on_permission_error => 1,
        format => 'ddsd application package list',
        init => $init, init_empty => $init_empty);
 } # open_by_app

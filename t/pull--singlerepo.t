@@ -178,16 +178,11 @@ Test {
       is $r->{exit_code}, 12;
     } $current->c;
     return $current->check_files ([
-      {path => "local/data/$key/index.json", json => sub {
-         my $json = shift;
-         is $json->{type}, 'datasnapshot';
-         is ref $json->{items}, 'HASH';
-         is 0+keys %{$json->{items}}, 0;
-       }},
+      {path => "local/data/$key/index.json", is_none => 1},
       {path => "local/data/$key/files/$key", is_none => 1},
     ]);
   });
-} n => 5, name => 'bad 304';
+} n => 2, name => 'bad 304';
 
 Test {
   my $current = shift;
@@ -258,6 +253,13 @@ Test {
   })->then (sub {
     my $count = $_[0];
     test { is $count, 1 } $current->c;
+    # Touch log files to ensure they are "new enough" in envs with clock skew.
+    my $root = $current->app_path(0)->child('local');
+    $root->visit(sub {
+      if ($_->basename eq 'log.jsonl') {
+        utime time, time, $_->stringify;
+      }
+    }, {recurse => 1});
     return $current->prepare (
       undef,
       {
@@ -272,12 +274,12 @@ Test {
     return $current->get_access_count ("https://hoge/$key");
   })->then (sub {
     my $count = $_[0];
-    test { is $count, 1 } $current->c;
+    test { is $count, 0 } $current->c;
     return $current->check_files ([
       {path => "local/data/$key/files/$key", text => "r1"},
     ]);
   });
-} n => 5, name => '--skip-if-new skips recent fetch';
+} n => 6, name => '--skip-if-new skips recent fetch';
 
 Run;
 

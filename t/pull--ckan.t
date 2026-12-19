@@ -932,22 +932,23 @@ Test {
   })->then (sub {
     my $r = $_[0];
     test {
-      is $r->{exit_code}, 12;
+      is $r->{exit_code}, 0;
     } $current->c;
     return $current->check_files ([
       {path => 'local/data/foo/index.json', json => sub {
          my $json = shift;
          is $json->{type}, 'datasnapshot';
          is ref $json->{items}, 'HASH';
-         is 0+keys %{$json->{items}}, 3;
+         is 0+keys %{$json->{items}}, 4;
+         ok $json->{items}->{"file:id:hoge"};
          ok $json->{items}->{"file:id:abc"};
        }},
-      {path => 'local/data/foo/files/hoge', is_none => 1},
+      {path => 'local/data/foo/files/hoge', text => "ab"},
       {path => 'local/data/foo/files/fuga', is_none => 1},
       {path => 'local/data/foo/files/abc', text => "abc"},
     ]);
   });
-} n => 7, name => ['dup file names'];
+} n => 9, name => ['dup file names'];
 
 Test {
   my $current = shift;

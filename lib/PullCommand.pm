@@ -41,6 +41,11 @@ sub run ($;%) {
         }
         
         my $def = $list->{$key};
+        my $pkg_has_error = 0;
+        my $has_error = sub {
+          $self->has_error (1);
+          $pkg_has_error = 1;
+        };
 
         my $repo = $self->app->repo_set->get_repo_by_source
             ($def, path => $plist->path);
@@ -49,7 +54,7 @@ sub run ($;%) {
             cacert => $args{cacert},
             insecure => $args{insecure} || $def->{insecure},
             file_defs => $def->{files},
-            has_error => sub { $self->has_error (1) },
+            has_error => $has_error,
             skip_other_files => $def->{skip_other_files},
             skip_if_new => $args{skip_if_new},
             data_area_key => $key,
@@ -79,14 +84,23 @@ sub run ($;%) {
           }
           return $repo->construct_file_list (
             $def,
-            has_error => sub { $self->has_error (1) },
+            has_error => $has_error,
             skip_other_files => $def->{skip_other_files},
             extract => 1,
             data_area_key => $key,
           )->then (sub {
             my $files = shift;
-            my $has_snaps = grep { defined $_->{snapshot}->{file_name} or defined $_->{snapshot}->{dup_file_name} } @$files;
-            return if $self->has_error and not $has_snaps;
+            my $has_snaps = grep {
+              defined $_->{snapshot}->{file_name} or
+              defined $_->{snapshot}->{dup_file_name}
+            } @$files;
+            if ($pkg_has_error and not $has_snaps and
+                ($da_repo->storage->{path}->child ('index.json')->exists or
+                 $da_repo->storage->{path}->child ('files')->exists)) {
+              ## Nothing can be written and existing data would be
+              ## lost by |sync|.
+              return;
+            }
             return $da_repo->sync ($repo, $files, data_area_key => $key);
           })->finally (sub {
             return $da_repo->close;
