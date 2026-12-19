@@ -5,6 +5,7 @@ use Path::Tiny;
 BEGIN { $ENV{TEST_MAX_CONCUR} = 1 }
 use lib glob path (__FILE__)->parent->parent->child ('t_deps/lib');
 use Tests;
+no_shared_ddsd_data;
 
 Test {
   my $current = shift;

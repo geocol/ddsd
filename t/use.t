@@ -1470,7 +1470,7 @@ Test {
       {path => 'local/ddsd/data/legal/files/abc', text => 'ABC'},
     ]);
   });
-} n => 6, name => 'legal';
+} n => 6, name => 'legal', no_shared_ddsd_data => 1;
 
 for (
   ['hoge fuga.txt' => 'hoge_fuga.txt'],

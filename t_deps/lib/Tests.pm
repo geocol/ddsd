@@ -49,12 +49,22 @@ sub ckan_timestamp ($) {
 
 my $CurrentOptions = {};
 
+push @EXPORT, qw(no_shared_ddsd_data);
+sub no_shared_ddsd_data () {
+  $CurrentOptions->{no_shared_ddsd_data} = 1;
+} # no_shared_ddsd_data
+
 push @EXPORT, qw(Test);
 sub Test (&;%) {
   my $code = shift;
   my %args = @_;
+  my $no_shared_ddsd_data = delete $args{no_shared_ddsd_data};
   test {
-    my $current = Tests::Current->new (shift, $RootPath, $CurrentOptions);
+    my $current = Tests::Current->new (shift, $RootPath, {
+      %$CurrentOptions,
+      (defined $no_shared_ddsd_data
+       ? (no_shared_ddsd_data => $no_shared_ddsd_data) : ()),
+    });
     return Promise->resolve ($current)->then ($code)->catch (sub {
       my $e = shift;
       test {
@@ -165,6 +175,11 @@ sub Run () {
   )->to_cv->recv;
   $CurrentOptions->{client_envs} = $v->{data}->{local_envs};
   $CurrentOptions->{ca_cert_path} = $v->{data}->{ca_cert_path};
+
+  ## Share ddsd data across tests to save the per-test setup cost.
+  my $template_path = $RootPath->child ('local/ddsd-test/ddsd-data');
+  $Tests::Current::SharedDdsdDataPath = $template_path;
+  $Tests::Current::SharedDdsdDataReady = $template_path->is_dir ? 1 : undef;
 
   Test::X1::run_tests;
 

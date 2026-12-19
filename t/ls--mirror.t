@@ -3,6 +3,7 @@ use warnings;
 use Path::Tiny;
 use lib glob path (__FILE__)->parent->parent->child ('t_deps/lib');
 use Tests;
+no_shared_ddsd_data;
 
 Test {
   my $current = shift;

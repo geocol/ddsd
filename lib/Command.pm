@@ -12,6 +12,8 @@ sub has_error ($;$) { if (@_ > 1) { $_[0]->{has_error} = $_[1] } $_[0]->{has_err
 
 sub _pull_ddsd_data ($;%) {
   my ($self, %args) = @_;
+  ## Tests can pre-seed ddsd data and skip the network update.
+  return Promise->resolve if $ENV{TEST_SKIP_DDSD_DATA_UPDATE};
   my $logger = $self->app->logger;
 
   $logger->info ({

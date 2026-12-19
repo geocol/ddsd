@@ -16,6 +16,9 @@ use Web::Transport::ENVProxyManager;
 use Test::X1;
 use Test::More;
 
+our $SharedDdsdDataPath;
+our $SharedDdsdDataReady;
+
 sub new ($$$$) {
   my ($class, $c, $root_path, $opts) = @_;
   my $self = bless {c => $c, %$opts}, $class;
@@ -27,6 +30,15 @@ sub new ($$$$) {
   $self->{_temp} = File::Temp->newdir (CLEANUP => ! $ENV{TEST_NO_CLEANUP});
   $self->{temp_path} = path ($self->{_temp}->dirname)->absolute;
   $self->{show_log} //= $ENV{TEST_DEBUG};
+
+  if ($SharedDdsdDataReady and not $self->{no_shared_ddsd_data}) {
+    my $dest = $self->app_path (0)->child ('local/ddsd/data');
+    $dest->parent->mkpath;
+    system ('cp', '-a', $SharedDdsdDataPath->stringify,
+            $dest->stringify) == 0
+        or die "Cannot copy shared ddsd data";
+    $self->{shared_ddsd_data_seeded} = 1;
+  }
   
   return $self;
 } # new
@@ -78,10 +90,34 @@ sub run ($$;%) {
   for my $key (keys %{$self->{client_envs}}) {
     $cmd->envs->{$key} = $self->{client_envs}->{$key};
   }
+  if ($self->{shared_ddsd_data_seeded} and
+      not $self->{no_shared_ddsd_data}) {
+    $cmd->envs->{TEST_SKIP_DDSD_DATA_UPDATE} = 1;
+  }
   return $cmd->run->then (sub {
     return $cmd->wait;
   })->then (sub {
     my $result = $_[0];
+    if (not $SharedDdsdDataReady and defined $SharedDdsdDataPath and
+        not $self->{no_shared_ddsd_data} and
+        $result->exit_code == 0) {
+      my $src = $self->app_path (0)->child ('local/ddsd/data');
+      if ($src->is_dir) {
+        $SharedDdsdDataReady = 'copying';
+        my $parent = $SharedDdsdDataPath->parent;
+        $parent->mkpath;
+        my $tmp_path = $parent->child
+            ($SharedDdsdDataPath->basename . '.tmp.' . $$);
+        if (system ('cp', '-a', $src->stringify, $tmp_path->stringify) == 0) {
+          if (not rename $tmp_path->stringify, $SharedDdsdDataPath->stringify) {
+            $tmp_path->remove_tree;
+          }
+          $SharedDdsdDataReady = 1;
+        } else {
+          $SharedDdsdDataReady = undef;
+        }
+      }
+    }
     my $r = {
       exit_code => $result->exit_code,
     };
