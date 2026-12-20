@@ -188,6 +188,13 @@ return sub {
     my $url = $http->url->stringify;
     if (defined $Files->{$url}) {
       my $meta = $Meta->{$url} || {};
+      if (defined $meta->{require_referer}) {
+        my $referer = $http->get_request_header ('referer') // '';
+        if ($referer ne $meta->{require_referer}) {
+          $http->set_status (403);
+          return $http->close_response_body;
+        }
+      }
       if (defined $meta->{if_etag}) {
         my $header = $http->get_request_header ('if-none-match') // '';
         if ($header eq $meta->{if_etag}) {

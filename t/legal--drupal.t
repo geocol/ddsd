@@ -255,6 +255,21 @@ Test {
         }],
       }},
       $img => {text => "IMG", mime => 'image/jpeg'},
+      $current->legal_url_prefix . 'packref.json' => {
+        json => {type => 'packref', source => {type => 'files', files => {
+          'file:r:ckan.json' => {url => 'ckan.json'},
+          'file:r:dcatus.json' => {url => 'dcatus.json'},
+          'file:r:iiif.json' => {url => 'iiif.json'},
+          'file:r:websites.json' => {url => 'websites.json'},
+          'file:r:info.json' => {url => 'info.json'},
+        }}},
+      },
+      $current->legal_url_prefix . 'iiif.json' => {
+        json => [{url => $rights_url, is => 'example-iiif-rights'}],
+      },
+      $current->legal_url_prefix . 'info.json' => {
+        json => {'example-iiif-rights' => {is_free => 'free'}},
+      },
       $current->legal_url_prefix . 'websites.json' => {json => []},
     },
   )->then (sub {
@@ -269,14 +284,14 @@ Test {
       is $r->{exit_code}, 0;
       my $item = $r->{jsonl}->[0];
       is 0+@{$item->{legal}}, 2;
-      my ($l) = grep { ($_->{key} // '') eq '-ddsd-drupal-license' }
+      my ($l) = grep { ($_->{key} // '') eq 'example-iiif-rights' }
           @{$item->{legal}};
       ok !!$l;
       is $l->{type}, 'license' if $l;
       is $l->{source_type}, 'package' if $l;
       is $l->{source_url}, $manifest_url if $l;
-      is $l->{license_url}, $rights_url if $l;
-      is $l->{is_free}, 'unknown' if $l;
+      ok !defined $l->{license_url} if $l;
+      is $l->{is_free}, 'free' if $l;
       is $item->{legal}->[1]->{type}, 'disclaimer';
     } $current->c;
   });
@@ -330,12 +345,12 @@ Test {
         json => {type => 'packref', source => {type => 'files', files => {
           'file:r:ckan.json' => {url => 'ckan.json'},
           'file:r:dcatus.json' => {url => 'dcatus.json'},
-          'file:r:drupal.json' => {url => 'drupal.json'},
+          'file:r:iiif.json' => {url => 'iiif.json'},
           'file:r:websites.json' => {url => 'websites.json'},
           'file:r:info.json' => {url => 'info.json'},
         }}},
       },
-      $current->legal_url_prefix . 'drupal.json' => {
+      $current->legal_url_prefix . 'iiif.json' => {
         json => [{url => $cc_url, is => 'CC-PDM-1.0'}],
       },
       $current->legal_url_prefix . 'info.json' => {
@@ -361,7 +376,7 @@ Test {
       is $l->{type}, 'license' if $l;
       is $l->{source_type}, 'package' if $l;
       is $l->{source_url}, $page_url if $l;
-      is $l->{license_url}, $cc_url if $l;
+      ok !defined $l->{license_url} if $l;
       is $l->{is_free}, 'free' if $l;
       is $item->{legal}->[1]->{type}, 'disclaimer';
     } $current->c;
@@ -417,12 +432,12 @@ Test {
         json => {type => 'packref', source => {type => 'files', files => {
           'file:r:ckan.json' => {url => 'ckan.json'},
           'file:r:dcatus.json' => {url => 'dcatus.json'},
-          'file:r:drupal.json' => {url => 'drupal.json'},
+          'file:r:iiif.json' => {url => 'iiif.json'},
           'file:r:websites.json' => {url => 'websites.json'},
           'file:r:info.json' => {url => 'info.json'},
         }}},
       },
-      $current->legal_url_prefix . 'drupal.json' => {
+      $current->legal_url_prefix . 'iiif.json' => {
         json => [{url => $known_url, is => 'CC-PDM-1.0'}],
       },
       $current->legal_url_prefix . 'info.json' => {
@@ -450,7 +465,7 @@ Test {
       is $item->{legal}->[1]->{type}, 'disclaimer';
     } $current->c;
   });
-} n => 7, name => 'license URL not in drupal.json';
+} n => 7, name => 'license URL not in iiif.json';
 
 Run;
 

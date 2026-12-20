@@ -621,7 +621,7 @@ sub get_item_list ($;%) {
   my $manifest_url;
   my $html_title;
   my $html_license_urls;
-  my $drupal_legal_defs;
+  my $iiif_legal_defs;
 
   my $add_file = sub {
     my (%opt) = @_;
@@ -710,17 +710,17 @@ sub get_item_list ($;%) {
           ->read_byte_string;
     }
 
-    my $drupal_legal_defs_p = Promise->resolve ([]);
+    my $iiif_legal_defs_p = Promise->resolve ([]);
     if ($args{with_props} or $args{requires_legal}) {
-      $drupal_legal_defs_p = $self->set->app->get_legal_json ('drupal.json')
+      $iiif_legal_defs_p = $self->set->app->get_legal_json ('iiif.json')
           ->then (sub { $_[0] }, sub { [] });
     }
 
     return Promise->all ([$page_bytes_p, $log_bytes_p,
-                          $drupal_legal_defs_p])->then (sub {
-      my ($page_bytes, $lb, $defs) = @{$_[0]};
+                          $iiif_legal_defs_p])->then (sub {
+      my ($page_bytes, $lb, $iiif_defs) = @{$_[0]};
       $log_bytes = $lb;
-      $drupal_legal_defs = $defs;
+      $iiif_legal_defs = $iiif_defs;
 
       ## Package properties rendered in the page HTML.
       if (defined $page_bytes) {
@@ -864,12 +864,11 @@ sub get_item_list ($;%) {
         $pack_file->{package_item}->{legal} = [];
         my %license_seen;
         my $add_license = sub {
-          my ($license_url, $source_url) = @_;
+          my ($license_url, $source_url, $defs) = @_;
           return if $license_seen{$license_url}++;
-          my $key = '-ddsd-drupal-license';
-          if (defined $drupal_legal_defs and
-              ref $drupal_legal_defs eq 'ARRAY') {
-            for my $l (@$drupal_legal_defs) {
+          my $key;
+          if (defined $defs and ref $defs eq 'ARRAY') {
+            for my $l (@$defs) {
               next unless defined $l and ref $l eq 'HASH';
               next unless defined $l->{url} and $l->{url} eq $license_url;
               next unless defined $l->{is} and length $l->{is};
@@ -877,20 +876,32 @@ sub get_item_list ($;%) {
               last;
             }
           }
-          push @{$pack_file->{package_item}->{legal}}, {
-            type => 'license',
-            key => $key,
-            source_type => 'package',
-            source_url => $source_url,
-            license_url => $license_url,
-          };
+          if (defined $key) {
+            push @{$pack_file->{package_item}->{legal}}, {
+              type => 'license',
+              key => $key,
+              source_type => 'package',
+              source_url => $source_url,
+            };
+          } else {
+            $key = '-ddsd-drupal-license';
+            push @{$pack_file->{package_item}->{legal}}, {
+              type => 'license',
+              key => $key,
+              source_type => 'package',
+              source_url => $source_url,
+              license_url => $license_url,
+            };
+          }
         }; # $add_license
         if (defined $manifest_rights) {
           $add_license->($manifest_rights, (defined $manifest_url
-              ? $manifest_url->stringify : $self->{url}->stringify));
+              ? $manifest_url->stringify : $self->{url}->stringify),
+              $iiif_legal_defs);
         }
         for my $license_url (@{$html_license_urls || []}) {
-          $add_license->($license_url, $self->{url}->stringify);
+          $add_license->($license_url, $self->{url}->stringify,
+                         $iiif_legal_defs);
         }
         if (defined $log_bytes) {
           $self->_parse_log_legal

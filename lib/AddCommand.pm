@@ -33,7 +33,7 @@ sub run ($$;%) {
       referer => Web::URL->parse_string (q</>, $url)->stringify,
       cacert => $args{cacert},
       insecure => $args{insecure},
-      sniffing => 1,
+      sniffing => 'full',
     );
   })->then (sub {
     my $r = $_[0];
@@ -177,8 +177,17 @@ sub run ($$;%) {
           value => $1,
           url => $r->{url}->stringify,
         });
+        my $is_list = 0;
+        if ($r->{body_bytes} =~ m{[?&](?:amp;)?page=[0-9]+} and
+            $r->{body_bytes} !~ m{manifest}) {
+          $is_list = 1;
+          $logger->info ({
+            type => 'drupal list page detected',
+            url => $r->{url}->stringify,
+          });
+        }
         $def = {
-          type => 'drupal',
+          type => ($is_list ? 'drupallist' : 'drupal'),
           url => $r->{url}->stringify,
         };
         {
