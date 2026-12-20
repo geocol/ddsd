@@ -1,4 +1,5 @@
 use strict;
+use utf8;
 use warnings;
 use Path::Tiny;
 use Digest::SHA qw(sha256_hex);
@@ -19,6 +20,21 @@ sub drupal_page {
 <script type="application/json" data-drupal-selector="drupal-settings-json">{"path":{"currentPath":"node\\/12345"}}</script>
 </body></html>};
 } # drupal_page
+
+sub drupal_iframe_page ($;$) {
+  my ($manifest_url, $extra) = @_;
+  $extra //= '';
+  return qq{<!DOCTYPE html><html lang="ja"><head>
+<meta name="Generator" content="Drupal 11 (https://www.drupal.org)" />
+<title>Test</title></head><body>
+<div class="iiif-viewer">
+<iframe class="viewer-iframe" src="/libraries/mirador/mirador.html?manifest=$manifest_url"></iframe>
+</div>
+<h1 class="page-header"><span>HTML タイトル</span></h1>
+$extra
+<script type="application/json" data-drupal-selector="drupal-settings-json">{"path":{"currentPath":"node\\/12345"}}</script>
+</body></html>};
+} # drupal_iframe_page
 
 sub manifest_v2 (@) {
   my @images = @_;
@@ -416,7 +432,7 @@ Test {
       my $counts = shift;
       test {
         for my $i (1..12) {
-          is $counts->{$image_urls[$i]}, ($i <= 10 ? 1 : 0), $image_urls[$i];
+          is $counts->{$image_urls[$i]}, 0, $image_urls[$i];
         }
       } $current->c;
       return $current->check_files ([
@@ -442,7 +458,7 @@ Test {
     return $get_counts->()->then (sub {
       my $counts = shift;
       test {
-        for my $i (11..12) {
+        for my $i (1..12) {
           is $counts->{$image_urls[$i]}, 1, $image_urls[$i];
         }
       } $current->c;
@@ -454,7 +470,7 @@ Test {
       ]);
     });
   });
-} n => 22, name => '--min limits fetches';
+} n => 32, name => '--min limits fetches';
 
 Test {
   my $current = shift;
@@ -556,6 +572,123 @@ Test {
     ]);
   });
 } n => 27, name => 'stored data and repository structure';
+
+Test {
+  my $current = shift;
+  my $book_id = "book" . int(rand 100000000);
+  my $page_url = "https://hoge/item/$book_id";
+  my $manifest_url = "https://hoge/iiif/metadata_manifest/ID123/manifest.json";
+  my $service1 = "https://hoge/iiif/3/ID123%2FID123_00001_0.ptif";
+  my $service2 = "https://hoge/iiif/3/ID123%2FID123_00002_0.ptif";
+  my $img1 = "$service1/full/max/0/default.jpg";
+  my $img2 = "$service2/full/max/0/default.jpg";
+  my $canvas = sub {
+    my ($n, $service) = @_;
+    return {
+      id => "https://hoge/iiif/canvas/p$n",
+      type => 'Canvas',
+      label => {ja => ["$n"]},
+      items => [{
+        id => "https://hoge/iiif/canvas/p$n/1",
+        type => 'AnnotationPage',
+        items => [{
+          id => "https://hoge/iiif/annotation/p$n-image",
+          type => 'Annotation',
+          motivation => 'painting',
+          body => {
+            id => "$service/full/4000,/0/default.jpg",
+            type => 'Image',
+            format => 'image/jpeg',
+            service => [{
+              id => $service,
+              type => 'ImageService3',
+              profile => 'level2',
+            }],
+          },
+          target => "https://hoge/iiif/canvas/p$n",
+        }],
+      }],
+    };
+  }; # $canvas
+  return $current->prepare (
+    undef,
+    {
+      $page_url => {
+        text => drupal_iframe_page ($manifest_url, qq{
+<div class="field field--name-field-description field--type-string-long field--label-inline">
+  <div class="field--label">内容記述</div>
+  <div class="field--items"><div class="field--item">テスト内容記述</div></div>
+</div>
+<div class="field field--name-field-attribution field--type-string field--label-inline">
+  <div class="field--label">所蔵</div>
+  <div class="field--item">テスト機関</div>
+</div>
+}),
+      },
+      $manifest_url => {
+        json => {
+          '@context' => 'http://iiif.io/api/presentation/3/context.json',
+          id => $manifest_url,
+          type => 'Manifest',
+          label => {ja => ['テスト資料']},
+          metadata => [
+            {label => {ja => ['レコードID']}, value => {ja => ['TEST-0001']}},
+          ],
+          requiredStatement => {
+            label => {ja => ['所蔵']},
+            value => {ja => ['テスト機関']},
+          },
+          items => [
+            $canvas->(1, $service1),
+            $canvas->(2, $service2),
+          ],
+        },
+      },
+      $img1 => {text => "IMG1", mime => 'image/jpeg'},
+      $img2 => {text => "IMG2", mime => 'image/jpeg'},
+    },
+  )->then (sub {
+    return $current->run ('add', additional => [$page_url]);
+  })->then (sub {
+    my $r = $_[0];
+    test {
+      is $r->{exit_code}, 0;
+    } $current->c;
+    return $current->check_files ([
+      {path => "local/data/$book_id/index.json", json => sub {
+         my $json = shift;
+         is 0+keys %{$json->{items}}, 4;
+         ok $json->{items}->{'meta:page.html'};
+         ok $json->{items}->{'meta:manifest.json'};
+         ok ! $json->{items}->{'meta:drupal.json'};
+         ok $json->{items}->{'image:1'};
+         ok $json->{items}->{'image:2'};
+         is $json->{items}->{'image:1'}->{rev}->{url}, $img1;
+         is $json->{items}->{'image:2'}->{rev}->{url}, $img2;
+         is $json->{items}->{'image:1'}->{files}->{data},
+             'files/ID123_ID123_00001_0.jpeg';
+       }},
+      {path => "local/data/$book_id/files/ID123_ID123_00001_0.jpeg",
+       text => "IMG1"},
+      {path => "local/data/$book_id/files/ID123_ID123_00002_0.jpeg",
+       text => "IMG2"},
+      {path => "local/data/$book_id/package/manifest.json", json => sub {
+         is $_[0]->{type}, 'Manifest';
+       }},
+    ]);
+  })->then (sub {
+    return $current->run ('ls', additional => [$book_id, '--jsonl'], jsonl => 1);
+  })->then (sub {
+    my $r = $_[0];
+    test {
+      is $r->{exit_code}, 0;
+      is $r->{jsonl}->[0]->{package_item}->{title}, 'テスト資料';
+      is $r->{jsonl}->[0]->{package_item}->{desc}, 'テスト内容記述';
+      is $r->{jsonl}->[0]->{package_item}->{org}, 'テスト機関';
+      is $r->{jsonl}->[0]->{package_item}->{lang}, 'ja';
+    } $current->c;
+  });
+} n => 19, name => 'IIIF metadata manifest without Drupal metadata export';
 
 Run;
 

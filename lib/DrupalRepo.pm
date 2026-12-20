@@ -70,9 +70,9 @@ sub _filename_from_iiif_image_url ($$) {
     ## Drop directory names, otherwise the entrie name is to be
     ## ignored by |Repo.pm|.
     $name =~ s{/}{_}g;
-    ## In many cases image type file extensions (e.g. .tiff, .jp2) are
-    ## irrelevant to the wire image format.
-    $name =~ s/\.(?:[Tt][Ii][Ff][Ff]?|[Jj][Pp]2)\z/\.jpeg/;
+    ## In many cases image type file extensions (e.g. .tiff, .jp2,
+    ## .ptif) are irrelevant to the wire image format.
+    $name =~ s/\.(?:[Tt][Ii][Ff][Ff]?|[Jj][Pp]2|[Pp][Tt][Ii][Ff])\z/\.jpeg/;
     return $name if defined $name and length $name;
   }
   return undef;
@@ -165,6 +165,46 @@ sub _image_urls_from_manifest ($$) {
   return \@out;
 } # _image_urls_from_manifest
 
+sub _label_text ($$) {
+  my ($self, $label) = @_;
+  return undef unless defined $label;
+  return $label unless ref $label;
+  if (ref $label eq 'ARRAY') {
+    for my $v (@$label) {
+      next if ref $v;
+      return $v if defined $v and length $v;
+    }
+  } elsif (ref $label eq 'HASH') {
+    ## IIIF Presentation 3 language map.
+    for my $lang (qw(ja none en)) {
+      my $text = $self->_label_text ($label->{$lang});
+      return $text if defined $text and length $text;
+    }
+    for my $v (values %$label) {
+      my $text = $self->_label_text ($v);
+      return $text if defined $text and length $text;
+    }
+  }
+  return undef;
+} # _label_text
+
+sub _manifest_title ($$) {
+  my ($self, $manifest) = @_;
+  return undef unless defined $manifest and ref $manifest eq 'HASH';
+  my $title = $self->_label_text ($manifest->{label});
+  return $title if defined $title and length $title;
+  if (defined $manifest->{metadata} and ref $manifest->{metadata} eq 'ARRAY') {
+    for my $entry (@{$manifest->{metadata}}) {
+      next unless defined $entry and ref $entry eq 'HASH';
+      my $label = $self->_label_text ($entry->{label});
+      next unless defined $label and $label =~ m{タイトル};
+      my $value = $self->_label_text ($entry->{value});
+      return $value if defined $value and length $value;
+    }
+  }
+  return undef;
+} # _manifest_title
+
 sub _is_template_url ($$) {
   my ($self, $url) = @_;
   return 0 unless defined $url;
@@ -202,6 +242,91 @@ sub _image_file_entries ($$) {
   return $out;
 } # _image_file_entries
 
+sub _text_from_html ($$) {
+  my ($self, $html) = @_;
+  return undef unless defined $html;
+  my $text = $html;
+  $text =~ s{<[^>]*>}{ }g;
+  $text =~ s{&#[xX]([0-9A-Fa-f]+);}{chr hex $1}ge;
+  $text =~ s{&#([0-9]+);}{chr $1}ge;
+  $text =~ s{&nbsp;}{ }g;
+  $text =~ s{&lt;}{<}g;
+  $text =~ s{&gt;}{>}g;
+  $text =~ s{&quot;}{"}g;
+  $text =~ s{&apos;}{'}g;
+  $text =~ s{&amp;}{&}g;
+  $text =~ s{[\x09\x0A\x0D\x20]+}{ }g;
+  $text =~ s{\A[\x09\x0A\x0D\x20]+}{};
+  $text =~ s{[\x09\x0A\x0D\x20]+\z}{};
+  return decode_web_utf8 ($text);
+} # _text_from_html
+
+sub _fields_from_html ($$) {
+  my ($self, $bytes) = @_;
+  my $fields = {};
+  return $fields unless defined $bytes and length $bytes;
+
+  my @starts;
+  while ($bytes =~ m{<div\b([^>]*)>}gs) {
+    my $attrs = $1;
+    my $start = $+[0];
+    next unless $attrs =~ m{\bclass[\x09\x0A\x0D\x20]*=[\x09\x0A\x0D\x20]*["']([^"']*)["']};
+    my @classes = split /[\x09\x0A\x0D\x20]+/, $1;
+    my ($name) = map { m{^field--name-(field-[0-9A-Za-z_-]+)$} ? $1 : () }
+        @classes;
+    push @starts, {name => $name, start => $start} if defined $name;
+  } # div
+
+  for my $i (0..$#starts) {
+    my $s = $starts[$i];
+    my $end = $i < $#starts ? $starts[$i + 1]->{start} : length $bytes;
+    my $region = substr $bytes, $s->{start}, $end - $s->{start};
+    next if defined $fields->{$s->{name}};
+    my $f = $fields->{$s->{name}} = {label => undef, values => []};
+    if ($region =~ m{<div\b[^>]*\bclass=["']field--label["'][^>]*>(.*?)</div>}s) {
+      $f->{label} = $self->_text_from_html ($1);
+    }
+    while ($region =~ m{<div\b([^>]*)>}gs) {
+      my $attrs = $1;
+      my $after = $+[0];
+      next unless $attrs =~ m{\bclass[\x09\x0A\x0D\x20]*=[\x09\x0A\x0D\x20]*["']([^"']*)["']};
+      my @classes = split /[\x09\x0A\x0D\x20]+/, $1;
+      next unless grep { $_ eq 'field--item' } @classes;
+      my $rest = substr $region, $after;
+      last unless $rest =~ m{\A(.*?)</div>}s;
+      my $inner = $1;
+      push @{$f->{values}}, $self->_text_from_html ($inner);
+      pos ($region) = $after + (length $inner) + (length '</div>');
+    }
+  } # $s
+
+  return $fields;
+} # _fields_from_html
+
+sub _license_urls_from_html ($$) {
+  my ($self, $bytes) = @_;
+  my @out;
+  my %seen;
+  return \@out unless defined $bytes and length $bytes;
+
+  while ($bytes =~ m{<a\b([^>]*)>}gs) {
+    my $attrs = $1;
+    next unless $attrs =~ m{\bhref[\x09\x0A\x0D\x20]*=[\x09\x0A\x0D\x20]*["']([^"']+)["']};
+    my $href = $1;
+    $href =~ s{&amp;}{&}g;
+    my $u = $self->_abs_url ($href);
+    next unless defined $u and $u->is_http_s;
+    my $host = $u->host->to_ascii;
+    $host =~ s{\Awww\.}{};
+    next unless $host eq 'creativecommons.org';
+    my $url = $u->stringify;
+    next if $seen{$url}++;
+    push @out, $url;
+  }
+
+  return \@out;
+} # _license_urls_from_html
+
 sub _discover_from_html ($$) {
   my ($self, $bytes) = @_;
   my $r = {};
@@ -222,16 +347,39 @@ sub _discover_from_html ($$) {
   while ($bytes =~ m{<a\b([^>]+)>(.*?)</a>}gs) {
     my $attrs = $1;
     my $text = $2;
-    my ($href) = $attrs =~ m{\bhref\s*=\s*["']([^"']+)};
+    my ($href) = $attrs =~ m{\bhref[\x09\x0A\x0D\x20]*=[\x09\x0A\x0D\x20]*["']([^"']+)};
     next unless defined $href;
     my $u = $self->_abs_url ($href);
     next unless defined $u;
-    if ($href =~ /manifest\.json(?:[?#].*)?\z/ or $text =~ /manifest/) {
-      $r->{manifest_url} //= $u if $href =~ /manifest/;
+    if ($href =~ m{^[^?#]*manifest\.json(?:[?#].*)?\z}) {
+      $r->{manifest_url} //= $u;
     }
     # Metadata JSON export (site-specific pattern, e.g. /db_books/export/json/NNN)
     if ($href =~ m{/export/json/} or $text =~ /^\s*JSON\s*$/) {
       $r->{metadata_url} //= $u if $href =~ /json/i;
+    }
+  }
+
+  # <iframe src="...manifest.json"> (embedded viewer)
+  while ($bytes =~ m{<[Ii][Ff][Rr][Aa][Mm][Ee]\b([^>]+)>}gs) {
+    my $attrs = $1;
+    my ($src) = $attrs =~ m{\b[Ss][Rr][Cc][\x09\x0A\x0D\x20]*=[\x09\x0A\x0D\x20]*["']([^"']+)};
+    next unless defined $src;
+    next unless $src =~ m{^[^?#]*manifest\.json(?:[?#].*)?\z};
+    my $u = $self->_abs_url ($src);
+    $r->{manifest_url} //= $u if defined $u;
+  }
+
+  # manifest=URL in a viewer URL (e.g. Mirador embed)
+  if (not defined $r->{manifest_url}) {
+    while ($bytes =~ m{[?&](?:amp;)?manifest=([^&"'\x09\x0A\x0D\x20>]+)}g) {
+      my $m = percent_decode_c $1;
+      next unless $m =~ m{manifest|\.json};
+      my $u = $self->_abs_url ($m);
+      if (defined $u) {
+        $r->{manifest_url} = $u;
+        last;
+      }
     }
   }
 
@@ -374,7 +522,9 @@ sub fetch ($;%) {
         $files = [grep { $_->{key} eq $only } @$files];
       }
       if ($args{min}) {
-        my $count = 0; # no image is fetched
+        ## With --min no file is fetched.  Otherwise a limited number
+        ## of images is fetched so that add is quick.
+        my $count = $args{skip_all} ? 0 : 10;
         my @selected;
         for my $file (@$files) {
           if (--$count < 0) {
@@ -467,6 +617,11 @@ sub get_item_list ($;%) {
   my $in_path;
   my $in;
   my $log_bytes;
+  my $manifest_rights;
+  my $manifest_url;
+  my $html_title;
+  my $html_license_urls;
+  my $drupal_legal_defs;
 
   my $add_file = sub {
     my (%opt) = @_;
@@ -521,7 +676,6 @@ sub get_item_list ($;%) {
     $in_path = $in->path->absolute;
 
     my $metadata_url;
-    my $manifest_url;
 
     # Page HTML (source/meta record)
     my $page_item = $add_file->(key => 'meta:page.html', type => 'meta',
@@ -556,9 +710,38 @@ sub get_item_list ($;%) {
           ->read_byte_string;
     }
 
-    return Promise->all ([$page_bytes_p, $log_bytes_p])->then (sub {
-      my ($page_bytes, $lb) = @{$_[0]};
+    my $drupal_legal_defs_p = Promise->resolve ([]);
+    if ($args{with_props} or $args{requires_legal}) {
+      $drupal_legal_defs_p = $self->set->app->get_legal_json ('drupal.json')
+          ->then (sub { $_[0] }, sub { [] });
+    }
+
+    return Promise->all ([$page_bytes_p, $log_bytes_p,
+                          $drupal_legal_defs_p])->then (sub {
+      my ($page_bytes, $lb, $defs) = @{$_[0]};
       $log_bytes = $lb;
+      $drupal_legal_defs = $defs;
+
+      ## Package properties rendered in the page HTML.
+      if (defined $page_bytes) {
+        my $fields = $self->_fields_from_html ($page_bytes);
+        my $pi = $pack_file->{package_item};
+        if (defined $fields->{'field-description'}) {
+          my @values = grep { length } @{$fields->{'field-description'}->{values}};
+          $pi->{desc} = join "\x0A", @values if @values;
+        }
+        if (defined $fields->{'field-attribution'}) {
+          my ($value) = grep { length } @{$fields->{'field-attribution'}->{values}};
+          $pi->{org} = $value if defined $value;
+        }
+        if ($page_bytes =~ m{<html\b[^>]*\blang[\x09\x0A\x0D\x20]*=[\x09\x0A\x0D\x20]*["']([^"']+)["']}) {
+          $pi->{lang} = $1;
+        }
+        if ($page_bytes =~ m{<h1\b[^>]*>(.*?)</h1>}s) {
+          $html_title = $self->_text_from_html ($1);
+        }
+        $html_license_urls = $self->_license_urls_from_html ($page_bytes);
+      }
 
       ## Discover from saved page HTML when URLs are not configured.
       if (defined $page_bytes and
@@ -635,6 +818,19 @@ sub get_item_list ($;%) {
         return $self->_read_item_json ($in, $manifest_item)->then (sub {
           my $manifest = $_[0];
           return undef unless defined $manifest;
+          ## The metadata JSON may be unavailable (e.g. the Drupal site
+          ## exposes metadata only through the IIIF manifest).
+          if (not length $pack_file->{package_item}->{title}) {
+            my $title = $self->_manifest_title ($manifest);
+            $pack_file->{package_item}->{title} = $title if defined $title;
+          }
+          my $rights = $manifest->{rights};
+          $rights = $manifest->{license}
+              unless defined $rights and not ref $rights and length $rights;
+          $rights = [grep { defined and not ref and length } @$rights]->[0]
+              if ref $rights eq 'ARRAY';
+          $manifest_rights = $rights
+              if defined $rights and not ref $rights and length $rights;
           for my $entry (@{$self->_image_file_entries ($manifest)}) {
             if ($entry->{template}) {
               $logger->info ({
@@ -666,6 +862,36 @@ sub get_item_list ($;%) {
           unless @$files and $files->[0]->{type} eq 'package';
       if ($args{with_props} or $args{requires_legal}) {
         $pack_file->{package_item}->{legal} = [];
+        my %license_seen;
+        my $add_license = sub {
+          my ($license_url, $source_url) = @_;
+          return if $license_seen{$license_url}++;
+          my $key = '-ddsd-drupal-license';
+          if (defined $drupal_legal_defs and
+              ref $drupal_legal_defs eq 'ARRAY') {
+            for my $l (@$drupal_legal_defs) {
+              next unless defined $l and ref $l eq 'HASH';
+              next unless defined $l->{url} and $l->{url} eq $license_url;
+              next unless defined $l->{is} and length $l->{is};
+              $key = $l->{is};
+              last;
+            }
+          }
+          push @{$pack_file->{package_item}->{legal}}, {
+            type => 'license',
+            key => $key,
+            source_type => 'package',
+            source_url => $source_url,
+            license_url => $license_url,
+          };
+        }; # $add_license
+        if (defined $manifest_rights) {
+          $add_license->($manifest_rights, (defined $manifest_url
+              ? $manifest_url->stringify : $self->{url}->stringify));
+        }
+        for my $license_url (@{$html_license_urls || []}) {
+          $add_license->($license_url, $self->{url}->stringify);
+        }
         if (defined $log_bytes) {
           $self->_parse_log_legal
               ($log_bytes => $pack_file->{package_item}->{legal});
@@ -673,6 +899,10 @@ sub get_item_list ($;%) {
       }
       if ($args{with_snapshot_hash}) {
         $self->_set_snapshot_hash ($files);
+      }
+      if (defined $html_title and
+          not length $pack_file->{package_item}->{title}) {
+        $pack_file->{package_item}->{title} = $html_title;
       }
       $pack_file->{package_item}->{file_time} //= time;
     }

@@ -209,6 +209,249 @@ Test {
   });
 } n => 8, name => 'terms URL in page';
 
+Test {
+  my $current = shift;
+  my $book_id = "book" . int(rand 100000000);
+  my $page_url = "https://hoge/item/$book_id";
+  my $manifest_url = "https://hoge/iiif/metadata_manifest/$book_id/manifest.json";
+  my $rights_url = "https://hoge/license-$book_id";
+  my $service = "https://hoge/iiif/3/$book_id%2F001_0.ptif";
+  my $img = "$service/full/max/0/default.jpg";
+  return $current->prepare (
+    { $book_id => {type => 'drupal', url => $page_url} },
+    {
+      $page_url => {
+        text => qq{<html><head>
+<meta name="Generator" content="Drupal 11" /></head><body>
+<a href="$manifest_url">マニフェスト</a></body></html>},
+      },
+      $manifest_url => {json => {
+        '@context' => 'http://iiif.io/api/presentation/3/context.json',
+        id => $manifest_url,
+        type => 'Manifest',
+        label => {ja => ['テスト資料']},
+        rights => $rights_url,
+        items => [{
+          id => "https://hoge/iiif/canvas/1",
+          type => 'Canvas',
+          label => {ja => ['1']},
+          items => [{
+            id => "https://hoge/iiif/canvas/1/1",
+            type => 'AnnotationPage',
+            items => [{
+              id => "https://hoge/iiif/annotation/1",
+              type => 'Annotation',
+              motivation => 'painting',
+              body => {
+                id => "$service/full/4000,/0/default.jpg",
+                type => 'Image',
+                format => 'image/jpeg',
+                service => [{id => $service,
+                             type => 'ImageService3',
+                             profile => 'level2'}],
+              },
+            }],
+          }],
+        }],
+      }},
+      $img => {text => "IMG", mime => 'image/jpeg'},
+      $current->legal_url_prefix . 'websites.json' => {json => []},
+    },
+  )->then (sub {
+    return $current->run ('pull');
+  })->then (sub {
+    my $r = $_[0];
+    test { is $r->{exit_code}, 0 } $current->c;
+    return $current->run ('legal', additional => [$book_id, '--json'], jsonl => 1);
+  })->then (sub {
+    my $r = $_[0];
+    test {
+      is $r->{exit_code}, 0;
+      my $item = $r->{jsonl}->[0];
+      is 0+@{$item->{legal}}, 2;
+      my ($l) = grep { ($_->{key} // '') eq '-ddsd-drupal-license' }
+          @{$item->{legal}};
+      ok !!$l;
+      is $l->{type}, 'license' if $l;
+      is $l->{source_type}, 'package' if $l;
+      is $l->{source_url}, $manifest_url if $l;
+      is $l->{license_url}, $rights_url if $l;
+      is $l->{is_free}, 'unknown' if $l;
+      is $item->{legal}->[1]->{type}, 'disclaimer';
+    } $current->c;
+  });
+} n => 10, name => 'rights in manifest';
+
+Test {
+  my $current = shift;
+  my $book_id = "book" . int(rand 100000000);
+  my $page_url = "https://hoge/item/$book_id";
+  my $manifest_url = "https://hoge/iiif/metadata_manifest/$book_id/manifest.json";
+  my $cc_url = "http://creativecommons.org/publicdomain/mark/1.0/";
+  my $service = "https://hoge/iiif/3/$book_id%2F001_0.ptif";
+  my $img = "$service/full/max/0/default.jpg";
+  return $current->prepare (
+    { $book_id => {type => 'drupal', url => $page_url} },
+    {
+      $page_url => {
+        text => qq{<html><head>
+<meta name="Generator" content="Drupal 11" /></head><body>
+<div class="field field--name-body field--type-text-with-summary field--label-hidden field--item"><p>資料画像は <a href="$cc_url" rel="license"><img alt="Public Domain Mark" src="https://hoge/pd.png"></a> で公開しております。</p></div>
+</body></html>},
+      },
+      $manifest_url => {json => {
+        '@context' => 'http://iiif.io/api/presentation/3/context.json',
+        id => $manifest_url,
+        type => 'Manifest',
+        items => [{
+          id => "https://hoge/iiif/canvas/1",
+          type => 'Canvas',
+          items => [{
+            id => "https://hoge/iiif/canvas/1/1",
+            type => 'AnnotationPage',
+            items => [{
+              id => "https://hoge/iiif/annotation/1",
+              type => 'Annotation',
+              motivation => 'painting',
+              body => {
+                id => "$service/full/4000,/0/default.jpg",
+                type => 'Image',
+                format => 'image/jpeg',
+                service => [{id => $service,
+                             type => 'ImageService3',
+                             profile => 'level2'}],
+              },
+            }],
+          }],
+        }],
+      }},
+      $img => {text => "IMG", mime => 'image/jpeg'},
+      $current->legal_url_prefix . 'packref.json' => {
+        json => {type => 'packref', source => {type => 'files', files => {
+          'file:r:ckan.json' => {url => 'ckan.json'},
+          'file:r:dcatus.json' => {url => 'dcatus.json'},
+          'file:r:drupal.json' => {url => 'drupal.json'},
+          'file:r:websites.json' => {url => 'websites.json'},
+          'file:r:info.json' => {url => 'info.json'},
+        }}},
+      },
+      $current->legal_url_prefix . 'drupal.json' => {
+        json => [{url => $cc_url, is => 'CC-PDM-1.0'}],
+      },
+      $current->legal_url_prefix . 'info.json' => {
+        json => {'CC-PDM-1.0' => {is_free => 'free'}},
+      },
+      $current->legal_url_prefix . 'websites.json' => {json => []},
+    },
+  )->then (sub {
+    return $current->run ('pull');
+  })->then (sub {
+    my $r = $_[0];
+    test { is $r->{exit_code}, 0 } $current->c;
+    return $current->run ('legal', additional => [$book_id, '--json'], jsonl => 1);
+  })->then (sub {
+    my $r = $_[0];
+    test {
+      is $r->{exit_code}, 0;
+      my $item = $r->{jsonl}->[0];
+      is 0+@{$item->{legal}}, 2;
+      my ($l) = grep { ($_->{key} // '') eq 'CC-PDM-1.0' }
+          @{$item->{legal}};
+      ok !!$l;
+      is $l->{type}, 'license' if $l;
+      is $l->{source_type}, 'package' if $l;
+      is $l->{source_url}, $page_url if $l;
+      is $l->{license_url}, $cc_url if $l;
+      is $l->{is_free}, 'free' if $l;
+      is $item->{legal}->[1]->{type}, 'disclaimer';
+    } $current->c;
+  });
+} n => 10, name => 'license URL in page HTML';
+
+Test {
+  my $current = shift;
+  my $book_id = "book" . int(rand 100000000);
+  my $page_url = "https://hoge/item/$book_id";
+  my $manifest_url = "https://hoge/iiif/metadata_manifest/$book_id/manifest.json";
+  my $known_url = "http://creativecommons.org/publicdomain/mark/1.0/";
+  my $cc_url = "http://creativecommons.org/licenses/by/4.0/";
+  my $service = "https://hoge/iiif/3/$book_id%2F001_0.ptif";
+  my $img = "$service/full/max/0/default.jpg";
+  return $current->prepare (
+    { $book_id => {type => 'drupal', url => $page_url} },
+    {
+      $page_url => {
+        text => qq{<html><head>
+<meta name="Generator" content="Drupal 11" /></head><body>
+<div class="field field--name-body field--type-text-with-summary field--label-hidden field--item"><p>資料画像は <a href="$cc_url" rel="license"><img alt="CC BY" src="https://hoge/cc.png"></a> で公開しております。</p></div>
+</body></html>},
+      },
+      $manifest_url => {json => {
+        '@context' => 'http://iiif.io/api/presentation/3/context.json',
+        id => $manifest_url,
+        type => 'Manifest',
+        items => [{
+          id => "https://hoge/iiif/canvas/1",
+          type => 'Canvas',
+          items => [{
+            id => "https://hoge/iiif/canvas/1/1",
+            type => 'AnnotationPage',
+            items => [{
+              id => "https://hoge/iiif/annotation/1",
+              type => 'Annotation',
+              motivation => 'painting',
+              body => {
+                id => "$service/full/4000,/0/default.jpg",
+                type => 'Image',
+                format => 'image/jpeg',
+                service => [{id => $service,
+                             type => 'ImageService3',
+                             profile => 'level2'}],
+              },
+            }],
+          }],
+        }],
+      }},
+      $img => {text => "IMG", mime => 'image/jpeg'},
+      $current->legal_url_prefix . 'packref.json' => {
+        json => {type => 'packref', source => {type => 'files', files => {
+          'file:r:ckan.json' => {url => 'ckan.json'},
+          'file:r:dcatus.json' => {url => 'dcatus.json'},
+          'file:r:drupal.json' => {url => 'drupal.json'},
+          'file:r:websites.json' => {url => 'websites.json'},
+          'file:r:info.json' => {url => 'info.json'},
+        }}},
+      },
+      $current->legal_url_prefix . 'drupal.json' => {
+        json => [{url => $known_url, is => 'CC-PDM-1.0'}],
+      },
+      $current->legal_url_prefix . 'info.json' => {
+        json => {'CC-PDM-1.0' => {is_free => 'free'}},
+      },
+      $current->legal_url_prefix . 'websites.json' => {json => []},
+    },
+  )->then (sub {
+    return $current->run ('pull');
+  })->then (sub {
+    my $r = $_[0];
+    test { is $r->{exit_code}, 0 } $current->c;
+    return $current->run ('legal', additional => [$book_id, '--json'], jsonl => 1);
+  })->then (sub {
+    my $r = $_[0];
+    test {
+      is $r->{exit_code}, 0;
+      my $item = $r->{jsonl}->[0];
+      is 0+@{$item->{legal}}, 2;
+      my ($l) = grep { ($_->{license_url} // '') eq $cc_url }
+          @{$item->{legal}};
+      ok !!$l;
+      is $l->{key}, '-ddsd-drupal-license' if $l;
+      is $l->{is_free}, 'unknown' if $l;
+      is $item->{legal}->[1]->{type}, 'disclaimer';
+    } $current->c;
+  });
+} n => 7, name => 'license URL not in drupal.json';
+
 Run;
 
 =head1 LICENSE

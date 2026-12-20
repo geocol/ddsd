@@ -287,6 +287,100 @@ Test {
   });
 } n => 11, name => 'snapshot hash ignores page.html only change';
 
+Test {
+  my $current = shift;
+  my $book_id = "book" . int(rand 100000000);
+  my $page_url = "https://hoge/item/$book_id";
+  my $manifest_url = "https://hoge/iiif/metadata_manifest/$book_id/manifest.json";
+  my $service1 = "https://hoge/iiif/3/$book_id%2F001_0.ptif";
+  my $service2 = "https://hoge/iiif/3/$book_id%2F002_0.ptif";
+  my $img1 = "$service1/full/max/0/default.jpg";
+  my $img2 = "$service2/full/max/0/default.jpg";
+  my $canvas = sub {
+    my ($n, $service) = @_;
+    return {
+      id => "https://hoge/iiif/canvas/$n",
+      type => 'Canvas',
+      label => {ja => ["$n"]},
+      items => [{
+        id => "https://hoge/iiif/canvas/$n/1",
+        type => 'AnnotationPage',
+        items => [{
+          id => "https://hoge/iiif/annotation/$n",
+          type => 'Annotation',
+          motivation => 'painting',
+          body => {
+            id => "$service/full/4000,/0/default.jpg",
+            type => 'Image',
+            format => 'image/jpeg',
+            service => [{id => $service,
+                         type => 'ImageService3',
+                         profile => 'level2'}],
+          },
+        }],
+      }],
+    };
+  }; # $canvas
+  my $resources = {
+    $page_url => {
+      text => qq{<!DOCTYPE html><html><head>
+<meta name="Generator" content="Drupal 11 (https://www.drupal.org)" />
+</head><body>
+<iframe src="/libraries/mirador/mirador.html?manifest=$manifest_url"></iframe>
+</body></html>},
+    },
+    $manifest_url => {json => {
+      '@context' => 'http://iiif.io/api/presentation/3/context.json',
+      id => $manifest_url,
+      type => 'Manifest',
+      label => {ja => ['テスト資料']},
+      rights => "https://hoge/license",
+      items => [
+        $canvas->(1, $service1),
+        $canvas->(2, $service2),
+      ],
+    }},
+    $img1 => {text => "IMG1", mime => 'image/jpeg'},
+    $img2 => {text => "IMG2", mime => 'image/jpeg'},
+  };
+  return $current->prepare (
+    { $book_id => { type => 'drupal', url => $page_url } },
+    $resources,
+  )->then (sub {
+    return $current->run ('pull', additional => []);
+  })->then (sub {
+    my $r = $_[0];
+    test { is $r->{exit_code}, 0 } $current->c;
+    return $current->check_files ([
+      {path => "local/data/$book_id/index.json", json => sub {
+         my $json = shift;
+         is $json->{type}, 'datasnapshot';
+         ok $json->{items}->{'meta:page.html'};
+         ok $json->{items}->{'meta:manifest.json'};
+         ok ! $json->{items}->{'meta:drupal.json'};
+         ok $json->{items}->{'image:1'};
+         ok $json->{items}->{'image:2'};
+         is $json->{items}->{'image:1'}->{rev}->{url}, $img1;
+         is $json->{items}->{'image:2'}->{rev}->{url}, $img2;
+         is $json->{items}->{'image:1'}->{files}->{data},
+             "files/${book_id}_001_0.jpeg";
+       }},
+      {path => "local/data/$book_id/files/${book_id}_001_0.jpeg",
+       text => "IMG1"},
+      {path => "local/data/$book_id/files/${book_id}_002_0.jpeg",
+       text => "IMG2"},
+    ]);
+  })->then (sub {
+    return $current->run ('ls', additional => [$book_id, '--jsonl'], jsonl => 1);
+  })->then (sub {
+    my $r = $_[0];
+    test {
+      is $r->{exit_code}, 0;
+      is $r->{jsonl}->[0]->{package_item}->{title}, 'テスト資料';
+    } $current->c;
+  });
+} n => 15, name => 'pull from IIIF metadata manifest';
+
 Run;
 
 =head1 LICENSE
