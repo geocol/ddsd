@@ -125,6 +125,7 @@ sub main ($$$$$$$) {
       'with-source-meta' => \$opts->{with_source_meta},
       'with-item-meta' => \$opts->{with_item_meta},
       'min' => \$opts->{min},
+      'repolist' => \$opts->{repolist},
       'skip-if-new' => \$opts->{skip_if_new},
       'all' => \$opts->{all},
       'single-file' => \$opts->{single_file},
@@ -209,6 +210,7 @@ sub main ($$$$$$$) {
        return $cmd->run (
          $url_string,
          min => $opts->{min},
+         repolist => $opts->{repolist},
          skip_if_new => $opts->{skip_if_new},
          single_file => $opts->{single_file},
          filter => $opts->{filter},

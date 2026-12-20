@@ -8,7 +8,7 @@ push our @ISA, qw(Command);
 use ListWriter;
 
 my $HelpText = {
-  add => qq{%%DDSD%% [<options>] add <url> [--single-file] [--name=<package>] [--insecure] [--forced-encoding=<charset>] [--forced-tzoffset=<number>]
+  add => qq{%%DDSD%% [<options>] add <url> [--repolist] [--min] [--single-file] [--name=<package>] [--insecure] [--forced-encoding=<charset>] [--forced-tzoffset=<number>]
 
 Add a package specified by the URL <url> to the local data repository
 set.
@@ -43,6 +43,15 @@ Arguments
                 The key of the data package to be used, as a UTF-8
                 text.  If not specified, determined by the data
                 package's content or URL.
+
+  --min         Fetch only a minimal set of files.  Content files are not
+                fetched (or, for some package types, only a limited number
+                of files is fetched) and are registered as skipped, so that
+                they can be fetched later by |use --all|.
+
+  --repolist    Add the URL as a repository list package whose upstream is
+                the package detected from the URL.  Currently a list is
+                generated only when the upstream is a Drupal listing.
 
   --single-file Add the URL as a single file (as oppose to as a package
                 manifest).

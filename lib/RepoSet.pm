@@ -200,6 +200,19 @@ sub get_repo_by_source ($$%) {
       return undef;
     }
     return DrupalListRepo->new_from_set_and_url ($self, $url);
+  } elsif ($type eq 'repolist') {
+    unless (defined $source->{source} and ref $source->{source} eq 'HASH') {
+      $logger->$bad_method ({
+        type => 'bad source',
+        %$el,
+        source => $source,
+      });
+      return undef;
+    }
+    my $upstream_repo = $self->get_repo_by_source ($source->{source}, %args);
+    return undef unless defined $upstream_repo;
+    require RepoListRepo;
+    return RepoListRepo->new_from_upstream ($upstream_repo, {});
   } elsif ($type eq 'files' and $args{allow_files}) {
     return '';
   } else {

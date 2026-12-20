@@ -264,6 +264,12 @@ sub run ($$;%) {
         url => $input,
       });
     }
+    if ($args{repolist}) {
+      $def = {
+        type => 'repolist',
+        source => $def,
+      };
+    }
 
     $name = $args{name} if defined $args{name};
     $name = rand unless length $name;
