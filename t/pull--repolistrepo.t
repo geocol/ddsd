@@ -63,11 +63,11 @@ Test {
       {path => "local/data/$book_id/index.json", json => sub {
          my $json = shift;
          is 0+keys %{$json->{items}}, 1;
-         ok $json->{items}->{'file:repos.json'};
-         is $json->{items}->{'file:repos.json'}->{files}->{data},
-             'files/repo-list.json';
+         ok $json->{items}->{'file'};
+         is $json->{items}->{'file'}->{files}->{data},
+             'files/package_list.json';
        }},
-      {path => "local/data/$book_id/files/repo-list.json", json => sub {
+      {path => "local/data/$book_id/files/package_list.json", json => sub {
          my $json = shift;
          is ref $json, 'ARRAY';
          is 0+@$json, 4;
@@ -132,6 +132,94 @@ Test {
     ]);
   });
 } n => 4, name => 'empty list for non-drupallist upstream';
+
+Test {
+  my $current = shift;
+  my $book_id = "book" . int(rand 100000000);
+  my $list_url = "https://hoge/books-$book_id";
+  my $referer = "https://hoge/";
+  return $current->prepare (
+    {
+      $book_id => {
+        type => 'repolist',
+        source => {type => 'drupallist', url => $list_url},
+      },
+    },
+    {
+      $list_url => {
+        text => list_page (0, ''),
+        require_referer => $referer,
+        mime => 'text/html',
+      },
+    },
+  )->then (sub {
+    return $current->run ('pull', additional => []);
+  })->then (sub {
+    my $r = $_[0];
+    test { is $r->{exit_code}, 0 } $current->c;
+    return $current->check_files ([
+      {path => "local/data/$book_id/files/repo-list.json", json => sub {
+         my $json = shift;
+         is ref $json, 'ARRAY';
+         is 0+@$json, 0;
+       }},
+    ]);
+  });
+} n => 4, name => 'empty drupallist upstream';
+
+Test {
+  my $current = shift;
+  my $book_id = "book" . int(rand 100000000);
+  my $list_url = "https://hoge/books-$book_id";
+  my $referer = "https://hoge/";
+  return $current->prepare (
+    {
+      $book_id => {
+        type => 'repolist',
+        source => {type => 'drupallist', url => $list_url},
+      },
+    },
+    {
+      $list_url => {
+        text => list_page (0, qq{<a href="/books-$book_id/1001">A</a>}),
+        require_referer => $referer,
+        mime => 'text/html',
+      },
+    },
+  )->then (sub {
+    return $current->run ('pull', additional => []);
+  })->then (sub {
+    ## The upstream becomes unavailable.
+    return $current->prepare (undef, {
+      $list_url => {status => 404, text => "not found", mime => 'text/html'},
+    });
+  })->then (sub {
+    return $current->run ('pull', additional => []);
+  })->then (sub {
+    my $r = $_[0];
+    test { ok $r->{exit_code} == 0 || $r->{exit_code} == 12 } $current->c;
+    return $current->check_files ([
+      {path => "local/data/$book_id/files/repo-list.json", json => sub {
+         my $json = shift;
+         is ref $json, 'ARRAY';
+       }},
+    ]);
+  });
+} n => 3, name => 'repull after upstream 404';
+
+Test {
+  my $current = shift;
+  my $book_id = "book" . int(rand 100000000);
+  return $current->prepare (
+    { $book_id => {type => 'repolist'} },
+    {},
+  )->then (sub {
+    return $current->run ('pull', additional => []);
+  })->then (sub {
+    my $r = $_[0];
+    test { isnt $r->{exit_code}, 0 } $current->c;
+  });
+} n => 1, name => 'bad source';
 
 Run;
 

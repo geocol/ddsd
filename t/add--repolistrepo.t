@@ -52,7 +52,7 @@ Test {
          is $json->{"books-$key"}->{source}->{type}, 'drupallist';
          is $json->{"books-$key"}->{source}->{url}, $list_url;
        }},
-      {path => "local/data/books-$key/files/repo-list.json", json => sub {
+      {path => "local/data/books-$key/files/package_list.json", json => sub {
          my $json = shift;
          is ref $json, 'ARRAY';
          is 0+@$json, 2;
@@ -80,7 +80,7 @@ Test {
     my $r = $_[0];
     test { is $r->{exit_code}, 0 } $current->c;
     return $current->check_files ([
-      {path => "local/data/packref-$key/files/repo-list.json", json => sub {
+      {path => "local/data/packref-$key/files/package_list.json", json => sub {
          my $json = shift;
          is ref $json, 'ARRAY';
          is 0+@$json, 0;

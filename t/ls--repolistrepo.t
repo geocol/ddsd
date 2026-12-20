@@ -61,7 +61,7 @@ Test {
       ok $r->{jsonl}->[0]->{package_item}->{snapshot_hash};
 
       is $r->{jsonl}->[1]->{type}, 'file';
-      is $r->{jsonl}->[1]->{key}, 'file:repos.json';
+      is $r->{jsonl}->[1]->{key}, 'file';
       is $r->{jsonl}->[1]->{package_item}->{mime}, 'application/json';
       ok $r->{jsonl}->[1]->{path};
     } $current->c;
