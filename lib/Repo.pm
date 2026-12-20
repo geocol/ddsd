@@ -289,6 +289,7 @@ sub _fetch_file_from_mirrorzip ($$$%) {
         insecure => $args{insecure},
         sha256 => 1,
         (length ($self->{mirror_sha256} // '') ? (file_def => {sha256 => $self->{mirror_sha256}}) : ()),
+        referer => $args{referer},
         logger => $logger,
       )->then (sub {
         my $r = $_[0];
@@ -526,6 +527,7 @@ sub _fetch_file ($$$%) {
       sniffing => $args{sniffing},
       rev => $args{rev} || $item->{rev}, # or undef
       file_def => $file_def,
+      referer => $args{referer},
       logger => $logger,
       debug => $args{debug},
     )->then (sub {
@@ -678,6 +680,7 @@ sub _fetch_legal ($$;%) {
 sub _fetch_post_legal ($%) {
   my ($self, %args) = @_;
   my $file_defs = {
+    ## Metadata items
     package => {},
     'file:index.html' => {}, # CKANSiteRepo
     'file:about.html' => {}, # CKANSiteRepo
@@ -685,6 +688,9 @@ sub _fetch_post_legal ($%) {
     'meta:index.html' => {}, # CKANRepo
     'meta:activity.html' => {}, # CKANRepo
     'meta:landing.html' => {}, # DcatusRepo
+    'meta:manifest.json' => {}, # DrupalRepo
+    'meta:page.html' => {}, # DrupalRepo
+    'meta:drupal.json' => {}, # DrupalRepo
     'meta:packref.json' => {}, # PackRefRepo
   };
   my $terms_url;
@@ -899,8 +905,9 @@ sub _set_snapshot_hash ($$;%) {
       file => 1, meta => 1, part => 1,
     }->{$_->{type}};
   } @$files) {
-    next if $file->{key} eq 'meta:activity.html';
-    next if $file->{key} eq 'meta:landing.html';
+    next if $file->{key} eq 'meta:activity.html'; # CKANRepo
+    next if $file->{key} eq 'meta:landing.html'; # DcatusRepo
+    next if $file->{key} eq 'meta:page.html'; # DrupalRepo
     push @item, [$file->{key}, $file->{rev}->{sha256}];
   }
 
@@ -921,8 +928,9 @@ sub _get_source_snapshot_hash ($$) {
 
   my @item;
   for my $file_key (keys %{$source->{files}}) {
-    next if $file_key eq 'meta:activity.html';
-    next if $file_key eq 'meta:landing.html';
+    next if $file_key eq 'meta:activity.html'; # CKANRepo
+    next if $file_key eq 'meta:landing.html'; # DcatusRepo
+    next if $file_key eq 'meta:page.html'; # DrupalRepo
     my $sha = $source->{files}->{$file_key}->{sha256};
     return undef if not defined $sha;
     push @item, [$file_key, $sha];
@@ -962,7 +970,8 @@ sub _sniff_terms_url_in_html ($$$) {
     ## <https://portal-data.city.kanazawa.ishikawa.jp/>
     ## <https://ckan.pref.akita.lg.jp/dataset/050008_sicyouson_009>
     ## <https://catalog.opendata.pref.kanagawa.jp/dataset>
-    if ($s =~ m{<a [^<>]*href=["']([^"']+)["'][^<>]*>(?:オープンデータ利用規約|データ利用規約|利用規約|サイトについて（利用規約）)</a>}) {
+    ## <https://www.iiif.ku-orcas.kansai-u.ac.jp/books/210199555>
+    if ($s =~ m{<a [^<>]*href=["']([^"']+)["'][^<>]*>(?:オープンデータ利用規約|データ利用規約|利用規約|サイトについて（利用規約）|二次利用に際してのお願い)</a>}) {
       my $url = $check->($1);
       return $url if defined $url;
     }

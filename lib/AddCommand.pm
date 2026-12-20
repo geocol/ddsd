@@ -30,6 +30,7 @@ sub run ($$;%) {
     return Fetcher->fetch (
       $self->app, $url,
       sha256 => 1,
+      referer => Web::URL->parse_string (q</>, $url)->stringify,
       cacert => $args{cacert},
       insecure => $args{insecure},
       sniffing => 1,
@@ -160,6 +161,30 @@ sub run ($$;%) {
             url => 'https://search.ckan.jp/',
           };
           $name = $r->{url}->host->to_ascii,
+        }
+      } elsif ($r->{is_html} and
+               do {
+                 if ($r->{body_bytes} =~ m{<meta\s+name=["']?Generator["']?\s+content=["'](Drupal\b[^"']*)["']}) {
+                   1;
+                 } elsif ($r->{body_bytes} =~ m{<meta\s+content=["'](Drupal\b[^"']*)["']\s+name=["']?Generator["']?}) {
+                   1;
+                 } else {
+                   0;
+                 }
+               }) {
+        $logger->info ({
+          type => 'drupal generated page detected',
+          value => $1,
+          url => $r->{url}->stringify,
+        });
+        $def = {
+          type => 'drupal',
+          url => $r->{url}->stringify,
+        };
+        {
+          my $p = [grep { length } split m{/}, $r->{url}->path]->[-1];
+          $name = percent_decode_c ($p // '');
+          $name = $r->{url}->host->to_ascii unless defined $name and length $name;
         }
       } elsif ($r->{is_html} and
                do {

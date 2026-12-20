@@ -176,6 +176,18 @@ sub get_repo_by_source ($$%) {
       });
       return undef;
     }
+  } elsif ($type eq 'drupal') {
+    require DrupalRepo;
+    my $url = Web::URL->parse_string ($source->{url} // '');
+    if (not defined $url or not $url->is_http_s) {
+      $logger->$bad_method ({
+        type => 'bad source url',
+        value => $source->{url} // '',
+        %$el,
+      });
+      return undef;
+    }
+    return DrupalRepo->new_from_set_and_url ($self, $url);
   } elsif ($type eq 'files' and $args{allow_files}) {
     return '';
   } else {

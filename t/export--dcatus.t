@@ -8,13 +8,19 @@ Test {
   my $current = shift;
   my $key = '5b39df6ec10146909b72240e9bf300b0';
   my $ds_id = "https://www.arcgis.com/home/item.html?id=$key";
-  my $feed_url = "https://hoge/api/feed/dcat-us/1.1.json?missing=$key";
-  my $dist_url = "https://hoge/data/file1-$key.csv.zip";
+  my $feed_url = "https://hoge/api/feed/dcat-us/1.1.json";
+  my $dist_url = "https://hoge/data/file1.csv.zip";
   return $current->prepare (
-    undef,
+    {
+      $key => {
+        type => 'dcatus',
+        id => $ds_id,
+        source => { type => 'single', url => $feed_url },
+      },
+    },
     {
       "https://hoge/documents/$key" => {
-        text => qq{<html><head><link rel="stylesheet" href="https://hubcdn.arcgis.com/foo.css"></head></html>},
+        text => qq{<html><head></head></html>},
       },
       $feed_url => {
         json => {
@@ -33,7 +39,7 @@ Test {
       $dist_url => {bytes => "PK\x03\x04fake"},
     },
   )->then (sub {
-    return $current->run ('add', additional => ["https://hoge/documents/$key"]);
+    return $current->run ('pull');
   })->then (sub {
     my $r = $_[0];
     test { is $r->{exit_code}, 0 } $current->c;

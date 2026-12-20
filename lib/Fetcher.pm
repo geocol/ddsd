@@ -318,6 +318,8 @@ sub _fetch ($$$%) {
   } elsif (defined $args{mime} and $args{mime} eq 'sparql-json') {
     $headers->{accept} = 'application/sparql-results+json';
   }
+  $headers->{referer} = encode_web_utf8 $args{referer}
+      if defined $args{referer};
   $logger->info ({
     type => 'conditional request',
     url => $url->stringify,
