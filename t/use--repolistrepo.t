@@ -48,7 +48,7 @@ Test {
     return $current->check_files ([
       {path => "config/ddsd/packages.json", json => sub {
          my $json = shift;
-         ok $json->{"books-$book_id"}->{files}->{'file:repos.json'}->{skip};
+         ok $json->{"books-$book_id"}->{files}->{'file'}->{skip};
        }},
     ]);
   })->then (sub {
@@ -57,7 +57,7 @@ Test {
     my $r = $_[0];
     test { is $r->{exit_code}, 0 } $current->c;
     return $current->check_files ([
-      {path => "local/data/books-$book_id/files/repo-list.json", json => sub {
+      {path => "local/data/books-$book_id/files/package_list.json", json => sub {
          my $json = shift;
          is 0+@$json, 2;
          is $json->[0], "https://hoge/books-$book_id/1001";

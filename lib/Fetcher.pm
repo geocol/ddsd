@@ -297,6 +297,21 @@ sub fetch ($$$;%) {
   })->then ($as->{ok}, $as->{ng});
 } # fetch
 
+sub _retry_delay ($$;$) {
+  my ($class, $attempt, $base_delay, $res) = @_;
+  my $delay = $base_delay * (2 ** ($attempt - 1));
+  $delay = 30 if $delay > 30;
+  $delay = $delay * (0.8 + rand 0.4) if $delay > 0;
+  if (defined $res and $res->status) {
+    my $retry_after = $res->header ('retry-after');
+    if (defined $retry_after and $retry_after =~ m{\A[0-9]+\z}) {
+      $delay = $retry_after;
+      $delay = 30 if $delay > 30;
+    }
+  }
+  return $delay;
+} # _retry_delay
+
 sub _fetch ($$$%) {
   my ($class, $logger, $url, %args) = @_;
   
@@ -325,61 +340,111 @@ sub _fetch ($$$%) {
     url => $url->stringify,
   }) if $has_old;
 
-  my $client = Web::Transport::BasicClient->new_from_url ($url, {
-    tls_options => {
-      ca_file => $args{cacert},
-      insecure => $args{insecure},
-    },
-    debug => $args{debug},
-  });
-  $logger->count (['http_request']);
-  return $client->request (
-    url => $url,
-    headers => $headers,
-    stream => 1,
-  )->then (sub {
-    my $res = $_[0];
-    if ($has_old and $res->status == 304) {
-      $res->body_stream->cancel;
-      $logger->info ({
-        type => 'remote not modified',
-        url => $url->stringify,
-      });
-      return $client->close->catch (sub { })->then (sub {
-        return {not_modified => 1, url => $url, rev => $args{rev},
-                304 => 1};
-      });
-    } elsif ({
-      301 => 1, 302 => 1, 303 => 1, 307 => 1, 308 => 1,
-    }->{$res->status}) {
-      $res->body_stream->cancel;
-      $logger->message ({
-        type => 'HTTP redirect',
-        url => $url->stringify,
-        status => $res->status,
-        value => $res->header ('location'),
-      });
-      return $client->close->catch (sub { })->then (sub {
-        return {redirect => 1, url => $url,
-                location => $res->header ('location')};
-      });
-    } elsif ($res->status != 200) {
-      $res->body_stream->cancel;
-      $logger->message ({
-        type => 'HTTP error',
-        url => $url->stringify,
-        status => $res->status,
-      });
-      return $client->close->catch (sub { })->then (sub {
-        return {error => 1, url => $url};
-      });
-    }
+  my $retry_count = defined $args{retry_count}
+      ? 0+$args{retry_count} : 3;
+  my $retry_base_delay = defined $args{retry_base_delay}
+      ? 0+$args{retry_base_delay} : 1;
+  my $attempt = 0;
 
-    return {ok => 1, res => $res, client => $client};
-  })->catch (sub {
-    my $e = $_[0];
-    return $client->close->finally (sub { die $e });
-  });
+  my $request = sub {
+    my ($next) = @_;
+    $attempt++;
+    my $client = Web::Transport::BasicClient->new_from_url ($url, {
+      tls_options => {
+        ca_file => $args{cacert},
+        insecure => $args{insecure},
+      },
+      debug => $args{debug},
+    });
+    $logger->count (['http_request']);
+    my $retry = sub {
+      my ($res) = @_;
+      my $delay = $class->_retry_delay
+          ($attempt, $retry_base_delay, $res);
+      $logger->message ({
+        type => 'retry fetch',
+        url => $url->stringify,
+        status => (defined $res ? $res->status : undef),
+        detail => (defined $res and $res->is_network_error
+                   ? $res->network_error_message : undef),
+        attempt => $attempt,
+        delay => $delay,
+      });
+      $logger->count (['http_retry']);
+      $res->body_stream->cancel if defined $res and $res->body_stream;
+      return promised_sleep ($delay)->then (sub {
+        return $next->($next);
+      });
+    }; # $retry
+    return $client->request (
+      url => $url,
+      headers => $headers,
+      stream => 1,
+    )->then (sub {
+      my $res = $_[0];
+
+      if ($res->is_transient_error or $res->is_transient_status) {
+        if ($attempt <= $retry_count) {
+          return $client->close->catch (sub { })->then (sub {
+            return $retry->($res);
+          });
+        }
+        $logger->count (['http_retry_giveup']);
+      }
+
+      if ($has_old and $res->status == 304) {
+        $res->body_stream->cancel;
+        $logger->info ({
+          type => 'remote not modified',
+          url => $url->stringify,
+        });
+        return $client->close->catch (sub { })->then (sub {
+          return {not_modified => 1, url => $url, rev => $args{rev},
+                  304 => 1};
+        });
+      } elsif ({
+        301 => 1, 302 => 1, 303 => 1, 307 => 1, 308 => 1,
+      }->{$res->status}) {
+        $res->body_stream->cancel;
+        $logger->message ({
+          type => 'HTTP redirect',
+          url => $url->stringify,
+          status => $res->status,
+          value => $res->header ('location'),
+        });
+        return $client->close->catch (sub { })->then (sub {
+          return {redirect => 1, url => $url,
+                  location => $res->header ('location')};
+        });
+      } elsif ($res->status != 200) {
+        $res->body_stream->cancel;
+        $logger->message ({
+          type => 'HTTP error',
+          url => $url->stringify,
+          status => $res->status,
+        });
+        return $client->close->catch (sub { })->then (sub {
+          return {error => 1, url => $url};
+        });
+      }
+
+      return {ok => 1, res => $res, client => $client};
+    })->catch (sub {
+      my $e = $_[0];
+      return $client->close->catch (sub { })->then (sub {
+        if (UNIVERSAL::isa ($e, 'Web::Transport::Response') and
+            ($e->is_transient_error or $e->is_transient_status)) {
+          if ($attempt <= $retry_count) {
+            return $retry->($e);
+          }
+          $logger->count (['http_retry_giveup']);
+        }
+        die $e;
+      });
+    });
+  }; # $request
+
+  return $request->($request);
 } # _fetch
 
 1;

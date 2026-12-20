@@ -95,7 +95,7 @@ Test {
     my $r = $_[0];
     test { is $r->{exit_code}, 0 } $current->c;
     return $current->check_files ([
-      {path => "local/data/$book_id/files/repo-list.json", json => sub {
+      {path => "local/data/$book_id/files/package_list.json", json => sub {
          my $json = shift;
          is 0+@$json, 5;
          is $json->[4], "https://hoge/books-$book_id/1006";
@@ -124,7 +124,7 @@ Test {
     my $r = $_[0];
     test { is $r->{exit_code}, 0 } $current->c;
     return $current->check_files ([
-      {path => "local/data/$book_id/files/repo-list.json", json => sub {
+      {path => "local/data/$book_id/files/package_list.json", json => sub {
          my $json = shift;
          is ref $json, 'ARRAY';
          is 0+@$json, 0;
@@ -158,7 +158,7 @@ Test {
     my $r = $_[0];
     test { is $r->{exit_code}, 0 } $current->c;
     return $current->check_files ([
-      {path => "local/data/$book_id/files/repo-list.json", json => sub {
+      {path => "local/data/$book_id/files/package_list.json", json => sub {
          my $json = shift;
          is ref $json, 'ARRAY';
          is 0+@$json, 0;
@@ -199,7 +199,7 @@ Test {
     my $r = $_[0];
     test { ok $r->{exit_code} == 0 || $r->{exit_code} == 12 } $current->c;
     return $current->check_files ([
-      {path => "local/data/$book_id/files/repo-list.json", json => sub {
+      {path => "local/data/$book_id/files/package_list.json", json => sub {
          my $json = shift;
          is ref $json, 'ARRAY';
        }},

@@ -150,7 +150,7 @@ for my $in (
   {json => {
     success => \1,
     result => {},
-  }, status => 500},
+  }, status => 500, headers => {'retry-after' => '0'}},
   {json => {
     success => \1,
     result => {},

@@ -112,6 +112,8 @@ sub create_files ($$$) {
       $body = '';
     } elsif (defined $def->{redirect}) {
       $body = '';
+    } elsif (defined $def->{responses}) {
+      $body = '';
     } elsif ($def->{is_directory}) {
       $path = $TempPath->child (rand);
       $path->mkpath;
@@ -187,13 +189,49 @@ return sub {
     
     my $url = $http->url->stringify;
     if (defined $Files->{$url}) {
-      my $meta = $Meta->{$url} || {};
-      if (defined $meta->{require_referer}) {
+      my $meta0 = $Meta->{$url} || {};
+      if (defined $meta0->{require_referer}) {
         my $referer = $http->get_request_header ('referer') // '';
-        if ($referer ne $meta->{require_referer}) {
+        if ($referer ne $meta0->{require_referer}) {
           $http->set_status (403);
           return $http->close_response_body;
         }
+      }
+      my $meta = $meta0;
+      my $body = $Files->{$url};
+      if (defined $meta0->{responses} and
+          ref $meta0->{responses} eq 'ARRAY' and @{$meta0->{responses}}) {
+        my $n = $Accesses->{$url} || 0;
+        my $r = $meta0->{responses}->[$n] // $meta0->{responses}->[-1];
+        $meta = {%$r};
+        if (exists $r->{json}) {
+          $body = perl2json_bytes $r->{json};
+        } elsif (exists $r->{jsonl}) {
+          $body = join '', map { perl2json_bytes ($_) . "\x0A" } @{$r->{jsonl}};
+        } elsif (exists $r->{text}) {
+          $body = encode_web_utf8 $r->{text};
+        } elsif (exists $r->{bytes}) {
+          $body = $r->{bytes};
+          utf8::downgrade ($body) if utf8::is_utf8 ($body);
+        } elsif (exists $r->{body}) {
+          $body = $r->{body};
+        } else {
+          $body = '';
+        }
+        my $headers = delete $meta->{headers};
+        $meta->{headers} = [];
+        if (defined $headers) {
+          for my $key (keys %$headers) {
+            push @{$meta->{headers}}, [$key, $headers->{$key}];
+          }
+        }
+        push @{$meta->{headers}}, ['content-type', $r->{mime}]
+            if defined $r->{mime};
+        if (defined $r->{redirect}) {
+          push @{$meta->{headers}}, ['location', $r->{redirect}];
+          $meta->{status} //= 302;
+        }
+        $meta->{status} //= 200;
       }
       if (defined $meta->{if_etag}) {
         my $header = $http->get_request_header ('if-none-match') // '';
@@ -216,11 +254,11 @@ return sub {
         #
       } elsif (defined $FilePaths->{$url}) {
         $http->send_response_body_as_ref (\$FilePaths->{$url}->slurp);
-      } elsif (length $Files->{$url}) {
-        $http->send_response_body_as_ref (\$Files->{$url});
+      } elsif (length $body) {
+        $http->send_response_body_as_ref (\$body);
       }
       $Accesses->{$url}++;
-      if ($Meta->{$url}->{incomplete}) {
+      if ($meta0->{incomplete}) {
         sleep 3;
         die "incomplete response";
       } else {

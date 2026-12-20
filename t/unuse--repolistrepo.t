@@ -43,14 +43,14 @@ Test {
   })->then (sub {
     my $r = $_[0];
     test { is $r->{exit_code}, 0 } $current->c;
-    return $current->run ('unuse', additional => [$book_id, 'file:repos.json']);
+    return $current->run ('unuse', additional => [$book_id, 'file']);
   })->then (sub {
     my $r = $_[0];
     test { is $r->{exit_code}, 0 } $current->c;
     my $pkg = json_bytes2perl
         $current->app_path (0)->child ('config/ddsd/packages.json')->slurp;
     test {
-      ok $pkg->{$book_id}->{files}->{'file:repos.json'}->{skip};
+      ok $pkg->{$book_id}->{files}->{'file'}->{skip};
     } $current->c;
   });
 } n => 3, name => 'unuse repolist';

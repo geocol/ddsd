@@ -112,6 +112,7 @@ Test {
           result => ["abc", "def"],
         },
         status => 500,
+        headers => {'retry-after' => '0'},
       },
     },
   )->then (sub {
